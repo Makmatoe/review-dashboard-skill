@@ -1,0 +1,310 @@
+// The whole server: one function that gets a Request and gives a Response. It runs on Cloudflare (worker.js) and on Node (server.mjs).
+// host = {sql(query, ...values) -> rows, tx(fn), env, html, guide, later(promise)}. Both hosts keep everything in SQLite, in one place, one write at a time.
+// Who may do what:
+//   the user   logs in with a password (cookie) and is the only one who can answer, send and archive
+//   an AI      has its own access, approved by the user, stamped on everything it writes, and refused when it would touch the user's words
+const ANSWERED = ['items', 'questions', 'todos', 'pairs'], COLS = [...ANSWERED, 'asks', 'subjects', 'live', 'queue', 'setup'];
+const USERS = ['answer', 'note', 'choice', 'picks', 'sentAt', 'readyAt', 'sentWith', 'was', 'last', 'takenBy', 'takenAt', 'madeBy', 'at', 'back', 'archived'];
+const GROUPS = ['now', 'could', 'next', 'paused', 'done'], WORK = ['working', 'waiting', 'stopped', 'done'];
+const FRESH = 30 * 6e4, DAY = 864e5, VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'], EXT = 'io.modelcontextprotocol/events';
+const enc = new TextEncoder(), iso = (t = Date.now()) => new Date(t).toISOString();
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), b64u = b => b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), rand = (n = 32) => b64u(crypto.getRandomValues(new Uint8Array(n)));
+const sha = async s => b64u(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const same = (a, b) => { a = String(a); b = String(b); let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1)); return d === 0; };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+class Refused extends Error { constructor(status, message, more) { super(message); this.status = status; this.more = more; } }
+const no = (status, message, more) => { throw new Refused(status, message, more); };
+
+export function createApp(host) {
+  const { sql, tx, env, later } = host; let base = env.PUBLIC_URL || '';
+  sql('CREATE TABLE IF NOT EXISTS docs(col TEXT, id TEXT, v INTEGER, data TEXT, PRIMARY KEY(col, id))');
+  sql('CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)');
+  sql('CREATE TABLE IF NOT EXISTS keys(hash TEXT PRIMARY KEY, kind TEXT, data TEXT, exp INTEGER)');
+  sql('CREATE TABLE IF NOT EXISTS log(seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, who TEXT, what TEXT, path TEXT, ai TEXT)');
+  sql('CREATE TABLE IF NOT EXISTS files(name TEXT, part INTEGER, type TEXT, bytes BLOB, PRIMARY KEY(name, part))');
+
+  // --- storage
+  const kv = k => { const r = sql('SELECT v FROM kv WHERE k=?', k)[0]; return r ? JSON.parse(r.v) : null; };
+  const put = (k, v) => sql('INSERT INTO kv VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, JSON.stringify(v));
+  const doc = path => { const [col, id] = path.split('/'), r = sql('SELECT v,data FROM docs WHERE col=? AND id=?', col, id)[0]; return r ? { path, version: r.v, ...JSON.parse(r.data) } : null; };
+  const list = col => sql('SELECT id,v,data FROM docs WHERE col=? ORDER BY id', col).map(r => ({ path: col + '/' + r.id, version: r.v, ...JSON.parse(r.data) }));
+  const bare = ({ path, version, ...d }) => d;
+  const log = (who, what, path = '', ai = '') => { sql('INSERT INTO log(at,who,what,path,ai) VALUES(?,?,?,?,?)', iso(), who, what, path, ai); };
+  const seq = () => sql('SELECT MAX(seq) AS n FROM log')[0]?.n || 0;
+  const save = (path, d, who) => {
+    const [col, id] = path.split('/'), v = (doc(path)?.version || 0) + 1, s = JSON.stringify(bare(d));
+    if (s.length > 200000) no(413, path + ' is too big. Put pictures and pages in with add_file.');
+    sql('INSERT INTO docs VALUES(?,?,?,?) ON CONFLICT(col,id) DO UPDATE SET v=excluded.v, data=excluded.data', col, id, v, s); log(who, 'write', path); return v;
+  };
+  const goodPath = p => { const m = /^([a-z]+)\/([a-z0-9][a-z0-9_-]{0,79})$/.exec(p || ''); if (!m || !COLS.includes(m[1])) no(400, `"${p}" is not a path. Use <collection>/<short-name>, with one of: ${COLS.join(', ')}.`); return m; };
+  const merge = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b)) if (v === null) delete o[k]; else o[k] = v; return o; };
+
+  // --- access
+  const mint = async (kind, data, ms, given) => { const t = given || rand(); sql('INSERT OR REPLACE INTO keys VALUES(?,?,?,?)', await sha(kind + t), kind, JSON.stringify(data), ms ? Date.now() + ms : 0); return t; };
+  const look = async (kind, t) => { if (!t) return null; const hash = await sha(kind + t), r = sql('SELECT data,exp FROM keys WHERE hash=? AND kind=?', hash, kind)[0]; return r && (!r.exp || r.exp > Date.now()) ? { hash, ...JSON.parse(r.data) } : null; };
+  const drop = hash => sql('DELETE FROM keys WHERE hash=?', hash);
+  const ais = () => kv('ais') || {};
+  const seen = id => { const a = ais(); if (a[id] && Date.now() - (Date.parse(a[id].seen) || 0) > 2e4) { a[id].seen = iso(); put('ais', a); } };
+  const slug = n => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'ai';
+  const family = n => /claude|anthropic/i.test(n) ? 'Claude' : /codex/i.test(n) ? 'Codex' : /chatgpt|openai/i.test(n) ? 'ChatGPT' : String(n || 'Another AI').slice(0, 40);
+  const addAi = (name, move) => { const a = ais(), id = slug(name); a[id] = { ...a[id], name, since: a[id]?.since || iso(), ...(move ? { moveUntil: Date.now() + DAY } : {}) }; put('ais', a); log('user', 'connect', '', id); return id; };
+  const hashed = async (p, salt) => { const k = await crypto.subtle.importKey('raw', enc.encode(p), 'PBKDF2', false, ['deriveBits']); return b64u(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 100000 }, k, 256)); };
+  const cookie = req => /(?:^|;\s*)rv=([\w-]+)/.exec(req.headers.get('cookie') || '')?.[1];
+
+  // --- what an AI may write
+  const whose = d => { const a = ais(), f = d.for || d.madeBy; return f && a[f] ? f : ''; };
+  const mine = (d, ai) => { const w = whose(d); return !w || w === ai; };
+  function aiWrite(ai, ops) {
+    if (!Array.isArray(ops) || !ops.length || ops.length > 50) no(400, 'Give ops: a list of 1 to 50 writes.');
+    const done = tx(() => ops.map(op => {
+      const [, col, id] = goodPath(op.path), cur = doc(op.path), name = ais()[ai]?.name;
+      const clash = why => no(409, `${op.path}: ${why}`, { path: op.path, current: cur });
+      if (cur?.archived) clash('the user put this subject in the archive. Leave it, and leave its work, until the user brings it back.');
+      if (op.delete) {
+        if (!cur) return { path: op.path, deleted: true };
+        if (cur.version !== op.ifVersion) clash(`give ifVersion ${cur.version}, after reading what is there now.`);
+        if (['asks', 'setup'].includes(col) || ['ready', 'sent', 'picked'].includes(cur.state) || cur.answer || cur.note || cur.choice || cur.picks || cur.last) clash('this holds words of the user and is never deleted. Set state "done" with a result.');
+        sql('DELETE FROM docs WHERE col=? AND id=?', col, id); log(ai, 'delete', op.path); return { path: op.path, deleted: true };
+      }
+      const data = op.data; if (!data || typeof data !== 'object' || Array.isArray(data)) no(400, `${op.path}: give data, an object with the fields to write.`);
+      if (op.moveIn) { if (!(ais()[ai]?.moveUntil > Date.now())) no(403, 'Bringing over an old page needs the tick of the user on "Let it in". It counts for one day; ask them to connect you again.'); if (cur && (cur.version !== op.ifVersion || sql("SELECT COUNT(*) AS n FROM log WHERE path=? AND who='user'", op.path)[0].n)) clash('it is here already. Moving in only replaces what you moved in yourself (with ifVersion) and the user has not touched since.'); return { path: op.path, version: save(op.path, data, ai) }; }
+      const own = USERS.filter(k => k in data); if (own.length) no(403, `${op.path}: ${own.join(', ')} belong to the user or are filled in by the site. Leave them out.`);
+      if (col === 'live') {
+        if (!WORK.includes(data.state)) no(400, `${op.path}: state is one of ${WORK.join(', ')}.`);
+        if (cur && cur.who !== ai && ais()[cur.who] && cur.state === 'working' && !op.takeOver && (Date.now() - Date.parse(cur.at) < FRESH || Date.parse(cur.until) > Date.now())) clash(`${ais()[cur.who].name} is working on this right now. Take something else, or write with takeOver: true when the user asked for that.`);
+        const until = Date.parse(data.until); if (data.until && (isNaN(until) || until > Date.now() + 3 * 36e5)) no(400, `${op.path}: until is a time at most three hours from now. Renew it while the work goes on.`);
+        const { seen, ...sign } = data, was = Date.parse(seen); if (seen && isNaN(was)) no(400, `${op.path}: seen is a time.`);
+        return { path: op.path, version: save(op.path, { ...sign, who: ai, at: iso(was ? Math.min(was, Date.now()) : Date.now()) }, ai) };
+      }
+      if (cur && cur.version !== op.ifVersion) clash(op.ifVersion ? `it changed since you read it (now version ${cur.version}). Read it again and write only what still holds.` : `it already exists. Read it and give ifVersion ${cur.version}.`);
+      if (!cur && op.ifVersion) clash('it does not exist.');
+      if (!cur && (col === 'asks' || col === 'setup' && op.path !== 'setup/page')) no(403, `${op.path}: only the user makes these.`);
+      let next = merge(cur || {}, data);
+      if (ANSWERED.includes(col) || col === 'asks' || col === 'setup') {
+        if (cur?.state === 'ready') clash('the user answered this and it is still in the mailbox, not sent. Leave it alone until it is sent.');
+        if (cur?.state === 'sent') clash('the user sent an answer. Take it first with take_answers.');
+        if (cur?.state === 'picked' && cur.takenBy !== ai && !op.takeOver) clash(`${ais()[cur.takenBy]?.name || 'another AI'} is dealing with this answer. Write with takeOver: true only when that one stopped.`);
+        if (data.state && !['waiting', 'done'].includes(data.state)) no(400, `${op.path}: you may set state to waiting or done. The rest is set by the user's Send and by take_answers.`);
+        if (!cur) next.state ||= 'waiting';
+        if (next.state === 'done' && cur?.state !== 'done') { if (col !== 'setup' && !String(next.result || '').trim()) no(400, `${op.path}: done needs result, one plain sentence for the user about what happened.`); next.resultAt = iso(); }
+        if (next.state === 'waiting' && col !== 'asks' && col !== 'setup') {
+          if (!String(next.title || next.question || next.a || '').trim()) no(400, `${op.path}: it needs a ${col === 'questions' ? 'question' : 'title'}.`);
+          if (!cur || cur.state !== 'waiting') { next.added = iso();
+            // a new round: the old words move aside, so they are readable but never sent twice
+            if (cur) { const { note, answer, picks, choice } = cur; next = { ...next, again: true, last: note || answer || picks || choice ? { note, answer, picks, choice, at: cur.sentAt } : cur.last }; for (const k of ['note', 'answer', 'picks', 'choice', 'sentAt', 'readyAt', 'sentWith', 'was', 'back', 'takenBy', 'takenAt', 'resultAt']) delete next[k]; if (!('result' in data)) delete next.result; } }
+          if (next.parts && (!Array.isArray(next.parts) || next.parts.some(p => !p?.id))) no(400, `${op.path}: parts is a list, and every part has an id.`);
+        }
+        if (next.state === 'done') delete next.back;
+      }
+      if (col === 'subjects') {
+        if (!String(next.title || '').trim()) no(400, `${op.path}: a subject needs a title, in the user's words.`);
+        next.group ||= 'now'; if (!GROUPS.includes(next.group)) no(400, `${op.path}: group is one of ${GROUPS.join(', ')}.`);
+        next.updated = iso();
+      }
+      if (!cur) next.madeBy = ai; next.at = iso(); next.edited = ai;
+      return { path: op.path, version: save(op.path, next, ai) };
+    }));
+    // not wrong, but the page can't say who waits for whom without it
+    for (const w of done) { const [col, id] = w.path.split('/'), d = !w.deleted && doc(w.path); if (!d || d.archived) continue;
+      if (['items', 'questions', 'todos'].includes(col) && d.state === 'waiting' && !doc('subjects/' + (d.subject || '-'))) w.warning = d.subject ? `there is no subjects/${d.subject}` : 'it has no subject, so the overview can\'t show what waits for this';
+      if (col === 'subjects' && d.group === 'now' && !doc('live/' + id)) w.warning = `write live/${id} too, or this reads as "no sign of work yet"`; }
+    return done;
+  }
+  const inbox = ai => [...ANSWERED, 'asks', 'setup'].flatMap(list).filter(d => d.state === 'sent' && mine(d, ai));
+  const context = d => { const s = d.subject && doc('subjects/' + d.subject); return s ? { ...d, subjectTitle: s.title } : d; };
+  const take = (ai, paths) => tx(() => { const all = inbox(ai), got = paths?.length ? all.filter(d => paths.includes(d.path)) : all;
+    const missed = (paths || []).filter(p => !got.some(d => d.path === p)).map(p => { const d = doc(p); return { path: p, why: !d ? 'does not exist' : d.state === 'picked' ? `already taken by ${ais()[d.takenBy]?.name || 'another AI'}` : d.state === 'ready' ? 'not sent yet' : d.state === 'sent' ? `meant for ${ais()[whose(d)]?.name}` : 'nothing was sent' }; });
+    return { taken: got.map(d => { const n = { ...d, state: 'picked', takenBy: ai, takenAt: iso() }; n.version = save(d.path, n, ai); return context(n); }), missed }; });
+  const short = d => Object.fromEntries(Object.entries(d).filter(([k]) => !['was', 'last', 'at', 'edited'].includes(k)));
+  function read(ai, what = 'inbox') {
+    if (what.includes('/')) { goodPath(what); return doc(what) || no(404, what + ' does not exist.'); }
+    const setup = doc('setup/page') || {}, me = { you: ai, now: iso(), others: Object.entries(ais()).filter(([k]) => k !== ai).map(([id, a]) => ({ id, name: a.name, lastHere: a.seen })) };
+    if (what === 'inbox') return { ...me, settings: { name: setup.name, checks: setup.checks || 'few', notify: setup.notify || 'stuck', lang: setup.lang || 'en', kinds: setup.kinds, look: setup.look, lead: setup.lead, state: setup.state || 'not made yet' }, sent: inbox(ai).map(context), notFinished: [...ANSWERED, 'asks', 'setup'].flatMap(list).filter(d => d.state === 'picked' && d.takenBy === ai).map(context), takenByOthers: [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'picked' && d.takenBy !== ai).map(d => ({ path: d.path, by: ais()[d.takenBy]?.name, at: d.takenAt })), inMailboxNotSent: [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'ready').length };
+    if (what === 'overview') return { ...me, settings: setup, subjects: list('subjects').map(short), live: list('live'), queue: list('queue'), waiting: ANSWERED.flatMap(list).filter(d => ['waiting', 'sent', 'picked'].includes(d.state)).map(d => ({ path: d.path, version: d.version, state: d.state, title: d.title || d.question || `${d.a} + ${d.b}`, subject: d.subject, madeBy: d.madeBy, by: d.by, added: d.added, stops: d.stops })) };
+    if (COLS.includes(what)) return { ...me, docs: list(what).map(short).slice(-200) };
+    no(400, `what is "inbox", "overview", a collection (${COLS.join(', ')}) or a path such as items/first-look.`);
+  }
+
+  // --- files: pictures, sounds and pages an AI adds
+  const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', txt: 'text/plain; charset=utf-8', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', mp4: 'video/mp4', webm: 'video/webm', pdf: 'application/pdf' };
+  function addFile(ai, name, bytes) {
+    const ext = /^[a-z0-9][\w-]*(?:\/[\w-]+)*\.([a-z0-9]+)$/.exec(name || '')?.[1]; if (!ext || !TYPES[ext] || name.length > 150) no(400, `A file name looks like first-look/a.png and ends in one of: ${Object.keys(TYPES).join(', ')}.`);
+    if (!bytes.length || bytes.length > 25e6) no(413, 'A file is between 1 byte and 25 MB.');
+    tx(() => { sql('DELETE FROM files WHERE name=?', name); for (let i = 0, p = 0; i < bytes.length; i += 1e6, p++) sql('INSERT INTO files VALUES(?,?,?,?)', name, p, TYPES[ext], bytes.slice(i, i + 1e6)); log(ai, 'file', name); });
+    return { url: '/file/' + name, bytes: bytes.length };
+  }
+  function file(name, req) {
+    const rows = sql('SELECT type,bytes FROM files WHERE name=? ORDER BY part', name); if (!rows.length) no(404, 'No such file.');
+    const parts = rows.map(r => new Uint8Array(r.bytes)), size = parts.reduce((n, p) => n + p.length, 0), all = new Uint8Array(size); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
+    // a page an AI made runs apart from this site: it can't read the user's login or press Send
+    const h = { 'content-type': rows[0].type, 'cache-control': 'private, no-cache', 'x-content-type-options': 'nosniff', 'accept-ranges': 'bytes', 'access-control-allow-origin': '*', 'content-security-policy': 'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox' };
+    const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get('range') || ''); if (!m || +m[1] >= size) return new Response(all, { headers: h });
+    const from = +m[1], to = Math.min(m[2] ? +m[2] : size - 1, size - 1); return new Response(all.slice(from, to + 1), { status: 206, headers: { ...h, 'content-range': `bytes ${from}-${to}/${size}` } });
+  }
+
+  // --- Send, and waking the AIs
+  const safeUrl = u => { let x; try { x = new URL(u); } catch { return null; } const h = x.hostname; if (env.TEST_LOCAL_HOOKS && h === '127.0.0.1') return x.href; return x.protocol !== 'https:' || x.username || /^[\d.]+$|^\[|(^|\.)(localhost|local|internal|lan|home|arpa)$/i.test(h) || !h.includes('.') ? null : x.href; };
+  const post = async (url, headers, body) => { try { if (host.checkHost && !await host.checkHost(new URL(url).hostname)) return { status: 0 }; const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body, redirect: 'manual', signal: AbortSignal.timeout(9000) }); return { status: r.status, ok: r.ok, text: (await r.text()).slice(0, 4000) }; } catch { return { status: 0 }; } };
+  const signed = async (sub, body, id) => { const ts = String(Math.floor(Date.now() / 1000)), sigs = []; for (const s of [sub.secret, sub.oldUntil > Date.now() ? sub.old : null].filter(Boolean)) { const k = await crypto.subtle.importKey('raw', unb64(s.slice(6)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); sigs.push('v1,' + b64(await crypto.subtle.sign('HMAC', k, enc.encode(`${id}.${ts}.${body}`)))); }
+    return post(sub.url, { 'webhook-id': id, 'webhook-timestamp': ts, 'webhook-signature': sigs.join(' '), 'x-mcp-subscription-id': sub.id }, body); };
+  const subsOf = ai => Object.values(kv('subs') || {}).filter(s => s.ai === ai && (!s.exp || s.exp > Date.now()));
+  const waiters = new Set();
+  async function deliver(sub, occ) { const body = JSON.stringify(occ), id = 'msg_' + rand(18); for (const wait of [0, 4000, 15000]) { if (wait) await new Promise(r => setTimeout(r, wait)); const r = await signed(sub, body, id); if (r.ok || r.status === 410 || r.status === 413) return r.ok; } return false; }
+  // the ways, best first: an AI that waits right now, its own address, its event subscription, and else its next check
+  async function wake(ai, n, paths, at) {
+    let how = 'check'; const a = ais()[ai], w = a?.wake; for (const f of [...waiters]) if (f.ai === ai) { f.go(); how = 'ok'; }
+    if (how !== 'ok' && w?.url) { const say = !n ? `This is a test of the wake-up from the review page ${base}. Nothing to do.` : `The user sent ${n === 1 ? '1 answer' : n + ' answers'} on the review page ${base}: ${paths.join(', ')}. Read and take them there, then do what they ask.`.slice(0, 4000);
+      const r = await post(w.url, w.kind === 'claude' ? { authorization: 'Bearer ' + w.token, 'anthropic-version': '2026-10-21' } : w.token ? { authorization: 'Bearer ' + w.token } : {}, JSON.stringify({ text: say })); how = r.ok ? 'ok' : 'failed'; }
+    if (how !== 'ok') { const subs = subsOf(ai); if (subs.length) { later(Promise.all(subs.map(s => deliver(s, { eventId: `evt_${at.seq}_${ai}`, name: 'answers.sent', timestamp: at.time, data: { count: n, paths }, cursor: String(at.seq) })))); how = 'ok'; } }
+    const all = ais(); if (all[ai]) { all[ai].lastWake = { at: at.time, how }; put('ais', all); } return how;
+  }
+  async function send(paths, back) {
+    const time = iso(), out = tx(() => { const got = [], all = [...ANSWERED, 'asks', 'setup'].flatMap(list), pick = all.filter(d => back ? paths?.includes(d.path) && ['sent', 'picked'].includes(d.state) : d.state === 'ready' && (!paths || paths.includes(d.path)));
+      const lead = doc('setup/page')?.lead; for (const d of pick) { const n = { ...d, state: 'sent', sentAt: time, sentWith: pick.length, ...(back ? { back: true } : {}) };
+        if (back && d.takenBy) n.for = d.takenBy; else if (d.path.startsWith('asks/') && !d.for) { const w = doc('live/' + (d.subject || '-'))?.who || lead; if (w && ais()[w]) n.for = w; }
+        save(d.path, n, 'user'); got.push(n); } return got; });
+    if (!paths && !back && !out.length) { const late = [...ANSWERED, 'asks', 'setup'].flatMap(list).filter(d => d.state === 'sent'); out.push(...late); }
+    const woke = {}; for (const ai of Object.keys(ais())) { const my = out.filter(d => mine(d, ai)); if (!my.length) continue; log('user', 'send', my.map(d => d.path).join(','), ai); woke[ai] = wake(ai, my.length, my.map(d => d.path), { time, seq: seq() }); }
+    for (const k in woke) woke[k] = await woke[k];
+    return { sent: out.length, woke };
+  }
+  const events = (ai, after) => sql('SELECT seq,at,path FROM log WHERE what=? AND ai=? AND seq>? ORDER BY seq LIMIT 50', 'send', ai, after).map(r => ({ eventId: `evt_${r.seq}_${ai}`, name: 'answers.sent', timestamp: r.at, data: { count: r.path.split(',').length, paths: r.path.split(',') }, cursor: String(r.seq) }));
+
+  // --- what the page itself may write for the user
+  function userWrite(ops) { return tx(() => ops.map(op => { const [, col, id] = goodPath(op.path), cur = doc(op.path);
+    if (op.op === 'delete') { if (cur && (col !== 'asks' || cur.state !== 'ready')) no(409, 'This was sent already.'); sql('DELETE FROM docs WHERE col=? AND id=?', col, id); log('user', 'delete', op.path); return 0; }
+    const d = op.data || {}; if (op.op === 'update' && !cur) no(404, op.path + ' is gone.');
+    if (d.state === 'sent' && col !== 'setup') no(400, 'Use Send.');
+    if (d.state === 'ready' && col !== 'setup' && cur && !['waiting', 'ready'].includes(cur.state)) no(409, 'This was settled in the meantime. Reload the page.');
+    return save(op.path, merge(op.op === 'set' ? {} : cur, d), 'user'); })); }
+  function state(since) { const s = seq(), a = Object.entries(ais()).map(([id, x]) => ({ id, name: x.name, seen: x.seen, lastWake: x.lastWake, wake: x.wake?.url ? x.wake.kind : subsOf(id).length ? 'events' : '' })); if (since === s) return { seq: s, ais: a };
+    const cols = {}; for (const c of COLS) cols[c] = list(c).map(d => ({ id: d.path.split('/')[1], data: bare(d) })); return { seq: s, ais: a, cols }; }
+
+  // --- MCP: the connection that both Claude and ChatGPT understand
+  const str = d => ({ type: 'string', description: d }), READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+  const TOOLS = [
+    { name: 'how_it_works', title: 'How the page works', description: 'The formats and rules of this review page. Read it once before the first write.', inputSchema: { type: 'object', properties: {} }, annotations: READ, run: () => host.guide },
+    { name: 'read_page', title: 'Read the page', description: 'Read the review page. "inbox" (default): what the user sent to you and what you still have to finish. "overview": all subjects, who works on what, what waits for the user. Or a collection, or one path such as items/first-look.', inputSchema: { type: 'object', properties: { what: str('inbox, overview, a collection or a path') } }, annotations: READ, run: (ai, a) => read(ai, a.what) },
+    { name: 'take_answers', title: 'Take answers', description: 'Take what the user sent, before you act on it. Each answer goes to one AI only. Without paths: everything sent to you.', inputSchema: { type: 'object', properties: { paths: { type: 'array', items: { type: 'string' } } } }, annotations: WRITE, run: (ai, a) => take(ai, a.paths) },
+    { name: 'write_page', title: 'Write on the page', description: 'Add or change questions, reviews, things for the user to do, subjects and live signs of work. All ops go through together or none does. Existing documents need ifVersion.', inputSchema: { type: 'object', properties: { ops: { type: 'array', items: { type: 'object', properties: { path: str('<collection>/<short-name>'), data: { type: 'object', description: 'Fields to write; the others stay. null removes a field.', additionalProperties: true }, ifVersion: { type: 'integer' }, delete: { type: 'boolean' }, takeOver: { type: 'boolean' }, moveIn: { type: 'boolean', description: 'Only for bringing over an old page the user allowed' } }, required: ['path'] } } }, required: ['ops'] }, annotations: WRITE, run: (ai, a) => ({ written: aiWrite(ai, a.ops) }) },
+    { name: 'add_file', title: 'Add a file', description: 'Add a picture, sound, film or small HTML page for a review. Gives the url to use in a review. Give text for HTML and SVG, base64 for the rest.', inputSchema: { type: 'object', properties: { name: str('such as first-look/a.png'), text: { type: 'string' }, base64: { type: 'string' } }, required: ['name'] }, annotations: WRITE, run: (ai, a) => { let b; try { b = a.text != null ? enc.encode(a.text) : unb64(String(a.base64 || '').replace(/^data:[^,]*,|\s/g, '')); } catch { no(400, 'That is not base64.'); } return addFile(ai, a.name, b); } }];
+  const EVENT = { name: 'answers.sent', description: 'The user pressed Send on the review page and has answers for you. Read them with take_answers.', delivery: ['webhook', 'poll'], inputSchema: { type: 'object', properties: {} }, payloadSchema: { type: 'object', properties: { count: { type: 'integer' }, paths: { type: 'array', items: { type: 'string' } } } } };
+  async function mcp(req, ai) {
+    let m; try { m = await req.json(); } catch { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not JSON' } }, 400); }
+    if (Array.isArray(m) || !m?.method) return json({ jsonrpc: '2.0', id: m?.id ?? null, error: { code: -32600, message: 'One request at a time' } }, 400);
+    if (m.id === undefined) return new Response(null, { status: 202 });
+    const p = m.params || {}, v = p._meta?.['io.modelcontextprotocol/protocolVersion'] || req.headers.get('mcp-protocol-version') || '2025-03-26', now = v === VERSIONS[0], me = { name: 'review-dashboard', version: '1.0.0' };
+    const ok = (r, cached) => json({ jsonrpc: '2.0', id: m.id, result: now ? { resultType: 'complete', ...(cached ? { ttlMs: 6e5, cacheScope: 'private' } : {}), ...r, _meta: { 'io.modelcontextprotocol/serverInfo': me } } : r });
+    const bad = (code, message, data, status = 200) => json({ jsonrpc: '2.0', id: m.id, error: { code, message, ...(data ? { data } : {}) } }, status);
+    const caps = { tools: {}, events: {}, extensions: { [EXT]: {} } }, instructions = 'The page where the user of this project answers questions and judges work. Start with read_page. Take answers before you act on them. Read how_it_works before your first write.';
+    if (m.method !== 'initialize' && !VERSIONS.includes(v)) return bad(-32022, 'Unsupported protocol version', { supported: VERSIONS, requested: v }, 400);
+    switch (m.method) {
+      case 'initialize': return json({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: VERSIONS.slice(1).includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[1], capabilities: caps, serverInfo: { ...me, title: 'Review page' }, instructions } });
+      case 'server/discover': return json({ jsonrpc: '2.0', id: m.id, result: { resultType: 'complete', supportedVersions: VERSIONS, capabilities: caps, instructions, ttlMs: 6e5, cacheScope: 'private', _meta: { 'io.modelcontextprotocol/serverInfo': me } } });
+      case 'ping': return ok({});
+      case 'tools/list': return ok({ tools: TOOLS.map(({ run, ...t }) => t) }, true);
+      case 'tools/call': { const t = TOOLS.find(t => t.name === p.name); if (!t) return bad(-32602, 'No such tool: ' + p.name);
+        try { const r = await t.run(ai, p.arguments || {}); return ok({ content: [{ type: 'text', text: typeof r === 'string' ? r : JSON.stringify(r) }], ...(typeof r === 'string' ? {} : { structuredContent: r }) }); }
+        catch (e) { if (!(e instanceof Refused)) throw e; return ok({ content: [{ type: 'text', text: JSON.stringify({ refused: e.message, ...e.more }) }], isError: true }); } }
+      case 'events/list': return ok({ events: [EVENT] });
+      case 'events/poll': { if (p.name !== EVENT.name) return bad(-32023, 'No such event', { kind: 'event' }); if (p.cursor == null) return ok({ events: [], cursor: String(seq()), truncated: false, hasMore: false, nextPollMs: 20000 });
+        const max = Math.min(Math.max(+p.maxEvents || 50, 1), 50), all = events(ai, +p.cursor || 0), got = all.slice(0, max); return ok({ events: got, cursor: got.length ? got.at(-1).cursor : String(p.cursor), truncated: false, hasMore: all.length > max, nextPollMs: 20000 }); }
+      case 'events/subscribe': { const d = p.delivery || {}, url = safeUrl(d.url); let key; try { key = unb64(/^whsec_(.+)$/.exec(d.secret)[1]).length; } catch { key = 0; }
+        if (p.name !== EVENT.name) return bad(-32023, 'No such event', { kind: 'event' }); if (d.mode && d.mode !== 'webhook') return bad(-32026, 'Only webhook here', { feature: 'deliveryMode', value: d.mode }); if (!url) return bad(-32602, 'delivery.url must be a public https address'); if (key < 24 || key > 64) return bad(-32602, 'delivery.secret must be whsec_ and base64 of 24 to 64 bytes');
+        const id = 'sub_' + (await sha([ai, url, p.name, JSON.stringify(p.arguments || {})].join('|'))).slice(0, 24), old = (kv('subs') || {})[id], life = p.ttlMs == null ? DAY : Math.min(Math.max(+p.ttlMs || DAY, 3e5), 7 * DAY), sub = { id, ai, url, secret: d.secret, exp: Date.now() + life, ...(old && old.secret !== d.secret ? { old: old.secret, oldUntil: Date.now() + 6e5 } : {}) };
+        if (!old && subsOf(ai).length >= 20) return bad(-32025, 'Too many subscriptions', { limit: 'subscriptions', max: 20 });
+        if (!old || old.exp < Date.now()) { const challenge = rand(24), r = await signed(sub, JSON.stringify({ type: 'verification', challenge }), 'msg_verification_' + rand(12)); let back; try { back = JSON.parse(r.text).challenge; } catch {} if (!r.ok || !same(back, challenge)) return bad(now && req.headers.get('user-agent')?.includes('openai') ? -32015 : -32027, 'CallbackEndpointError', { reason: !r.status ? 'timeout' : r.ok ? 'challenge_failed' : r.status < 500 ? 'http_4xx' : 'http_5xx' }); }
+        const subs = Object.fromEntries(Object.entries(kv('subs') || {}).filter(([, s]) => s.exp > Date.now())); subs[id] = sub; put('subs', subs); return ok({ id, refreshBefore: iso(sub.exp), cursor: String(seq()), truncated: false }); }
+      case 'events/unsubscribe': { const id = 'sub_' + (await sha([ai, safeUrl(p.delivery?.url), p.name, JSON.stringify(p.arguments || {})].join('|'))).slice(0, 24), subs = kv('subs') || {}; delete subs[id]; put('subs', subs); return ok({}); }
+      default: return bad(-32601, 'Method not found', undefined, now ? 404 : 200); }
+  }
+
+  // --- the pages around it: first opening, login, and "may this AI in?"
+  const json = (x, status = 200, h = {}) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
+  const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; media-src 'self' https:; connect-src 'self'; frame-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'";
+  const html = (s, status = 200, h = {}) => new Response(s, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': CSP, 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex', ...h } });
+  const small = (title, body) => `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:light-dark(#f1f4f8,#12161e);color:light-dark(#1b2533,#eef2f8);font:17px/1.5 system-ui,sans-serif}main{width:min(430px,100% - 32px);margin:24px 0;padding:24px;box-sizing:border-box;background:light-dark(#fff,#1b212c);border:1px solid light-dark(#cbd4e1,#384356);border-radius:14px}h1{font-size:25px;line-height:1.2;margin:0 0 10px;text-wrap:balance}p{margin:0 0 14px}label{display:block;margin:14px 0 5px}input,select{width:100%;box-sizing:border-box;min-height:46px;padding:9px 12px;font:inherit;color:inherit;background:light-dark(#fff,#0f131b);border:1px solid light-dark(#8492a9,#66758f);border-radius:10px}button{min-height:46px;margin:18px 8px 0 0;padding:9px 20px;font:600 17px/1.2 system-ui,sans-serif;border-radius:10px;border:1px solid transparent;background:light-dark(#2350c8,#8fb0ff);color:light-dark(#fff,#0d1730);cursor:pointer}button.b{background:none;color:inherit;border-color:light-dark(#8492a9,#66758f)}.e{color:light-dark(#b3261e,#ff9f97)}small{display:block;overflow-wrap:anywhere;opacity:.8}:focus-visible{outline:3px solid light-dark(#2350c8,#8fb0ff);outline-offset:2px}</style><main>${body}</main></html>`;
+  const door = (next, err = '') => small('Your review page', kv('pw') ? `<h1>Your review page</h1><form method="post" action="/login"><input type="hidden" name="next" value="${esc(next)}"><label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required autofocus><p class="e" role="alert">${esc(err)}</p><button>Log in</button></form>`
+    : !env.SETUP_CODE && !env.SETUP_HASH ? '<h1>Almost ready</h1><p>This site has no setup code yet. Set the secret SETUP_CODE where it is hosted, then reload this page.</p>'
+    : `<h1>Make this page yours</h1><p>Only you get in. Type the setup code that was chosen when the site was put online, and choose a password.</p><form method="post" action="/claim"><input type="hidden" name="next" value="${esc(next)}"><label for="c">Setup code</label><input id="c" name="code" autocomplete="off" required autofocus><label for="p">New password, at least 10 characters</label><input id="p" name="password" type="password" autocomplete="new-password" minlength="10" required><p class="e" role="alert">${esc(err)}</p><button>Open my page</button></form>`);
+  const inside = n => /^\/(?![\/\\])/.test(n || '') ? n : '/', go = (to, h = {}) => new Response(null, { status: 303, headers: { location: to, 'cache-control': 'no-store', ...h } });
+  async function enter(req, url, next) { const t = await mint('session', {}, 180 * DAY); return go(inside(next), { 'set-cookie': `rv=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${180 * 86400}${url.protocol === 'https:' ? '; Secure' : ''}` }); }
+  // the host holds the setup code itself, or only its hash (so it may stand in a settings file)
+  const codeHash = async () => env.SETUP_HASH || (env.SETUP_CODE ? sha('code' + env.SETUP_CODE) : ''), rightCode = async c => { const h = await codeHash(); return !!h && same(h, await sha('code' + String(c || '').trim())); };
+  const setPw = async p => { const salt = rand(12); put('pw', { salt, hash: await hashed(p, salt), code: await codeHash() }); sql("DELETE FROM keys WHERE kind='session'"); };
+  const slow = () => { const f = kv('fails') || { n: 0 }; if (f.until > Date.now()) no(429, `Too many tries. Wait ${Math.ceil((f.until - Date.now()) / 6e4)} min and try again.`); return f; };
+  const failed = f => put('fails', { n: f.n + 1, until: f.n + 1 >= 5 ? Date.now() + Math.min(6e4 * 2 ** (f.n - 4), 9e5) : 0 });
+  const allow = (client, code, fields, where) => small('Let an AI in?', `<h1>Let ${esc(family(client))} in?</h1><p>It can read this page, add questions and reviews, and pick up what you send. It can't answer for you, change your words or press Send.</p>${code ? `<p>Check that it shows you this code: <b>${esc(code)}</b></p>` : ''}<form method="post"><label for="n">Name on this page</label><input id="n" name="name" value="${esc(family(client))}" maxlength="40" required><label style="display:flex;gap:10px;font-size:16px"><input type="checkbox" name="move" value="yes" style="width:22px;min-height:22px;margin:2px 0 0;flex:none">It may bring over my old page, with my earlier answers (this one day)</label>${fields.map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join('')}<small style="margin-top:12px">${esc(where)}</small><button name="ok" value="yes">Let it in</button><button class="b" name="ok" value="no" formnovalidate>No</button></form>`);
+  const sameUri = (a, b) => { if (a === b) return true; try { const x = new URL(a), y = new URL(b), l = h => ['localhost', '127.0.0.1', '[::1]'].includes(h); return l(x.hostname) && x.hostname === y.hostname && x.protocol === y.protocol && x.pathname === y.pathname; } catch { return false; } };
+  async function clientOf(id) { if (/^https:\/\//.test(id || '')) { const u = safeUrl(id); if (!u) return null; try { const r = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(6000) }), d = r.ok ? JSON.parse((await r.text()).slice(0, 20000)) : null; return d?.client_id === id && Array.isArray(d.redirect_uris) ? { name: d.client_name || new URL(u).hostname, uris: d.redirect_uris } : null; } catch { return null; } } return look('client', id); }
+
+  async function handle(req) {
+    const url = new URL(req.url); if (env.PUBLIC_URL) { const p = new URL(env.PUBLIC_URL); url.protocol = p.protocol; url.host = p.host; } const origin = base = url.origin, path = url.pathname, method = req.method, from = req.headers.get('origin');
+    const meta = { issuer: origin, authorization_endpoint: origin + '/oauth/authorize', token_endpoint: origin + '/oauth/token', registration_endpoint: origin + '/oauth/register', response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'], code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none'], client_id_metadata_document_supported: true, authorization_response_iss_parameter_supported: true, scopes_supported: ['page'] };
+    if (path.startsWith('/.well-known/oauth-protected-resource')) return json({ resource: origin + '/mcp', authorization_servers: [origin], scopes_supported: ['page'], bearer_methods_supported: ['header'], resource_name: 'Review page' }, 200, { 'access-control-allow-origin': '*' });
+    if (path === '/.well-known/oauth-authorization-server' || path === '/.well-known/openid-configuration') return json(meta, 200, { 'access-control-allow-origin': '*' });
+    if (path === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n');
+    // on the home screen of a phone: its own name and icon, without the bars of the browser. Nothing about the user is in here.
+    if (path === '/icon.png') { const s = doc('setup/page') || {}, i = s.looks?.find?.(l => l?.id === s.look)?.vars?.icon; if (/^\/file\/[\w/-]+\.png$/.test(i || '') && sql('SELECT 1 AS x FROM files WHERE name=? LIMIT 1', i.slice(6)).length) return file(i.slice(6), req); return new Response(Uint8Array.from(atob(ICON), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/png' } }); }
+    if (path === '/app.json') { const s = doc('setup/page') || {}, v = s.looks?.find?.(l => l?.id === s.look)?.vars || {}, c = x => /^#[0-9a-f]{6}$/i.test(x || '') ? x : undefined; return json({ name: 'Your reviews', short_name: 'Reviews', id: '/', start_url: '/', display: 'standalone', background_color: c(v.bg), theme_color: c(v.head) || c(v.bg), icons: [{ src: '/icon.png', sizes: 'any', type: 'image/png', purpose: 'any' }] }); }
+    if (path === '/guide') return new Response(host.guide, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+
+    // an AI registers, trades its code for access, and asks for access without a browser
+    if (path === '/oauth/register' && method === 'POST') { const d = await req.json().catch(() => ({})), uris = (Array.isArray(d.redirect_uris) ? d.redirect_uris : []).filter(u => typeof u === 'string' && u.length < 500 && /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/])/.test(u)); if (!uris.length) return json({ error: 'invalid_redirect_uri' }, 400);
+      if (sql("SELECT COUNT(*) AS n FROM keys WHERE kind='client'")[0].n >= 300) sql("DELETE FROM keys WHERE hash IN (SELECT hash FROM keys WHERE kind='client' ORDER BY rowid LIMIT 100)");
+      const client_id = await mint('client', { name: String(d.client_name || '').slice(0, 80), uris }, 0); return json({ client_id, client_id_issued_at: Math.floor(Date.now() / 1000), client_name: d.client_name, redirect_uris: uris, grant_types: meta.grant_types_supported, response_types: ['code'], token_endpoint_auth_method: 'none' }, 201); }
+    if (path === '/oauth/token' && method === 'POST') { const f = Object.fromEntries(new URLSearchParams(await req.text())), err = (e, d) => json({ error: e, error_description: d }, 400); let ai, client, used;
+      if (f.grant_type === 'authorization_code') { const c = await look('code', f.code); if (!c || c.used) return err('invalid_grant', 'This code is no longer valid.'); drop(c.hash); if (c.client !== f.client_id || c.uri !== f.redirect_uri || !same(c.challenge, await sha(f.code_verifier || ''))) return err('invalid_grant', 'The code does not belong to this request.'); ({ ai, client } = c); }
+      else if (f.grant_type === 'refresh_token') { const c = await look('refresh', f.refresh_token); if (!c || f.client_id && c.client !== f.client_id) return err('invalid_grant', 'Connect again.'); ({ ai, client } = c); used = c.hash; } else return err('unsupported_grant_type');
+      if (!ais()[ai]) return err('invalid_grant', 'The user took this access away.');
+      if (used) sql('UPDATE keys SET exp=? WHERE hash=?', Date.now() + 6e4, used); // a lost reply may be asked again for one minute
+      return json({ access_token: await mint('access', { ai }, 36e5), token_type: 'Bearer', expires_in: 3600, refresh_token: await mint('refresh', { ai, client }, 180 * DAY), scope: 'page' }); }
+    if (path === '/api/pair' && method === 'POST') { const d = await req.json().catch(() => ({})), code = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'BCDFGHJKLMNPQRSTVWXZ'[b % 20]).join('').replace(/^.../, '$&-'); if (sql("SELECT COUNT(*) AS n FROM keys WHERE kind='pair' AND exp>?", Date.now())[0].n >= 60) no(429, 'Too many open requests. Try again later.');
+      const secret = rand(); await mint('pair', { name: String(d.name || '').slice(0, 40), code, secret: await sha(secret) }, DAY, code); return json({ code, secret, open: `${origin}/pair?code=${code}`, say: 'Show the user this code and ask them to open the link. Then ask POST /api/pair/done with {code, secret} every few seconds.' }); }
+    if (path === '/api/pair/done' && method === 'POST') { const d = await req.json().catch(() => ({})), p = await look('pair', d.code); if (!p || !same(p.secret, await sha(d.secret || ''))) no(404, 'This request ended. Start again.'); if (p.no) no(403, 'The user said no.'); if (!p.ai) return json({ waiting: true }); drop(p.hash); return json({ key: await mint('access', { ai: p.ai }, 0), you: p.ai, say: 'Keep this key in a secret store, never in a chat, a file in a repository or on the page.' }); }
+
+    // an AI with access
+    const bearer = /^Bearer (.+)$/i.exec(req.headers.get('authorization') || '')?.[1], who = bearer && await look('access', bearer), ai = who && ais()[who.ai] ? who.ai : null;
+    if (path === '/mcp') { if (from && ![origin, 'https://claude.ai', 'https://chatgpt.com'].includes(from)) return json({ error: 'Unknown origin' }, 403);
+      if (!ai) return json({ error: 'invalid_token' }, 401, { 'www-authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource", scope="page"` }); if (method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } }); seen(ai); return mcp(req, ai); }
+    if (path.startsWith('/api/ai/')) { if (!ai) no(401, 'No access. Ask for it with POST /api/pair {"name": "Claude"}.'); seen(ai); const body = async () => req.json().catch(() => no(400, 'Send JSON.')), t = path.slice(8);
+      if (t === 'read') return json(read(ai, url.searchParams.get('what') || 'inbox')); if (t === 'take' && method === 'POST') return json(take(ai, (await body()).paths)); if (t === 'write' && method === 'POST') return json({ written: aiWrite(ai, (await body()).ops) });
+      if (t.startsWith('file/') && method === 'PUT') return json(addFile(ai, decodeURIComponent(t.slice(5)), new Uint8Array(await req.arrayBuffer())));
+      if (t === 'wait') { const ms = Math.min(Math.max(+url.searchParams.get('seconds') || 50, 1), 55) * 1000; if (!inbox(ai).length) await new Promise(done => { const w = { ai, go() { waiters.delete(w); clearTimeout(w.t); done(); } }; w.t = setTimeout(w.go, ms); waiters.add(w); }); return json({ sent: inbox(ai).length }); }
+      no(404, 'No such address. See /guide.'); }
+
+    // the user
+    if (method === 'POST' && from !== origin) no(403, 'This only works from the page itself.');
+    if (path === '/login' && method === 'POST') { const f = Object.fromEntries(new URLSearchParams(await req.text())), pw = kv('pw'); try { const t = slow(); if (!pw || !same(pw.hash, await hashed(f.password || '', pw.salt))) { failed(t); return html(door(f.next, 'That is not the password.'), 401); } } catch (e) { if (!(e instanceof Refused)) throw e; return html(door(f.next, e.message), e.status); } put('fails', { n: 0 }); return enter(req, url, f.next); }
+    const code = await codeHash(), reset = code && kv('pw') && kv('pw').code !== code; // a new setup code on the host is the way back in after a lost password
+    if (path === '/claim' && method === 'POST') { if (kv('pw') && !reset) return go('/'); const f = Object.fromEntries(new URLSearchParams(await req.text())); let e = ''; try { const t = slow(); if (!await rightCode(f.code)) { failed(t); e = 'That is not the setup code.'; } else if ((f.password || '').length < 10) e = 'Use at least 10 characters.'; } catch (x) { if (!(x instanceof Refused)) throw x; e = x.message; } if (e) { if (reset) put('pw', null); return html(door(f.next, e), 400); } await setPw(f.password); put('fails', { n: 0 }); return enter(req, url, f.next); }
+    if (reset && path === '/') put('pw', null);
+    const me = kv('pw') && await look('session', cookie(req));
+    // a page an AI made has no login of its own, so it gets an address with a key in it, and the pictures next to it load too
+    if (path.startsWith('/peek/')) { const [, k, name] = /^\/peek\/([\w-]+)\/(.+)$/.exec(path) || []; if (!await look('peek', k)) no(401, 'Open this from the review page again.'); return file(decodeURIComponent(name), req); }
+    if (path.startsWith('/file/')) { if (!me && !ai) no(401, 'Log in first.'); if (me && path.endsWith('.html')) return go(`/peek/${await mint('peek', {}, 12 * 36e5)}/${path.slice(6)}`); return file(decodeURIComponent(path.slice(6)), req); }
+    if (!me) { if (path.startsWith('/api/')) no(401, 'Log in again.'); return html(door(path + url.search), 401); }
+    if (path === '/') return html(host.html);
+    if (path === '/logout' && method === 'POST') { drop(me.hash); return go('/', { 'set-cookie': 'rv=; Path=/; Max-Age=0' }); }
+    if (path === '/pair') { const code = url.searchParams.get('code')?.toUpperCase(), p = await look('pair', code); if (!p || p.ai || p.no) return html(small('This request ended', '<h1>This request ended</h1><p>Ask the AI to start again.</p>'), 404); if (method !== 'POST') return html(allow(p.name, p.code, [], 'It asked from outside the browser, and it stays connected until you take its access away.'));
+      const f = Object.fromEntries(new URLSearchParams(await req.text())), yes = f.ok === 'yes'; const { hash, ...rest } = p; await mint('pair', yes ? { ...rest, ai: addAi((f.name || family(p.name)).trim(), f.move) } : { ...rest, no: true }, DAY, p.code); return html(small('Done', yes ? '<h1>It is in</h1><p>You can go back to the AI now. This tab can close.</p>' : '<h1>Not let in</h1><p>Nothing changed. This tab can close.</p>')); }
+    if (path === '/oauth/authorize') { const q = url.searchParams, uri = q.get('redirect_uri'), c = await clientOf(q.get('client_id')); if (!c || !c.uris.some(u => sameUri(u, uri))) return html(small('This link does not work', '<h1>This link does not work</h1><p>The app that sent you here is not known. Start again from Claude or ChatGPT.</p>'), 400);
+      const back = x => { const u = new URL(uri); for (const [k, v] of Object.entries({ ...x, iss: origin, ...(q.get('state') ? { state: q.get('state') } : {}) })) u.searchParams.set(k, v); return go(u.href); }; if (q.get('response_type') !== 'code' || q.get('code_challenge_method') !== 'S256' || !q.get('code_challenge')) return back({ error: 'invalid_request' });
+      if (method !== 'POST') { const r = html(allow(c.name, '', [], 'You go back to ' + new URL(uri).host + (/^http:/.test(uri) ? ', a program on this computer' : '')) ); return r; }
+      const f = Object.fromEntries(new URLSearchParams(await req.text())); if (f.ok !== 'yes') return back({ error: 'access_denied' }); return back({ code: await mint('code', { ai: addAi((f.name || family(c.name)).trim(), f.move), client: q.get('client_id'), uri, challenge: q.get('code_challenge') }, 12e4) }); }
+    if (path === '/api/state') return json(state(+url.searchParams.get('since')));
+    if (path === '/api/write' && method === 'POST') return json({ versions: userWrite((await req.json()).ops) });
+    if (path === '/api/send' && method === 'POST') { const d = await req.json(); return json(await send(d.paths, d.back)); }
+    if (path === '/api/ais' && method === 'POST') { const d = await req.json(), a = ais(); if (!a[d.id]) no(404, 'That AI is not connected.');
+      if (d.remove) { delete a[d.id]; put('ais', a); sql("DELETE FROM keys WHERE kind IN ('access','refresh','code') AND json_extract(data,'$.ai')=?", d.id); put('subs', Object.fromEntries(Object.entries(kv('subs') || {}).filter(([, s]) => s.ai !== d.id))); log('user', 'remove', '', d.id); return json({ ok: true }); }
+      if (d.key) { log('user', 'key', '', d.id); return json({ key: 'Bearer ' + await mint('access', { ai: d.id }, 0) }); }
+      if (d.wake) { const u = d.wake.url ? safeUrl(d.wake.url.trim()) : ''; if (d.wake.url && !u) no(400, 'That is not a public https address.'); const claude = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/[\w-]+\/fire$/.test(u); a[d.id].wake = u ? { url: u, token: String(d.wake.token || '').trim(), kind: claude ? 'claude' : 'web' } : null; put('ais', a); log('user', 'wake', '', d.id); return json({ ok: true, how: u ? await wake(d.id, 0, ['a test of the wake-up, nothing to do'], { time: iso(), seq: seq() }) : '' }); }
+      no(400, 'Nothing to do.'); }
+    no(404, 'Not found');
+  }
+  let n = 0;
+  return async req => { if (++n % 200 === 1) { sql('DELETE FROM keys WHERE exp>0 AND exp<?', Date.now()); sql('DELETE FROM log WHERE seq<?', seq() - 5000); }
+    try { return await handle(req); } catch (e) { if (e instanceof Refused) return json({ error: e.message, ...e.more }, e.status); console.error(e?.stack || e); return json({ error: 'Something went wrong here. Try again.' }, 500); } };
+}
+const ICON = 'iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAMAAAAKE/YAAAAASFBMVEX////+///+/v/9/v/9/f/8/f/6+/7w9PzL1vZkheQvW9skU9kiUdghUdghUNggUNgfUNggT9gfT9geT9gdTdcbTNcWSNYRRNYAWjSIAAAFrElEQVR42u2c63a0KgyGEU+clOoI3P+dbphv2gG1BTs42L2Sv+2yTyPwJiERzX/QEEADNEADNEADNEADNEADNEADNEADNEADNEADNEADNEADNEADNEAD9P8dWmay6U3QUnAxqUx2E0LI06GFWIwximWywT1MiOlMaDFqwyglpM9khBDKjLnx06DHwWhKepTZekKlmcU50FxZZPtH6q5tcCar27a1jyT0pvkZ0MIwi4xbnNvT2HETZkaZHVoY2qOmQadY3aKW6nnMDM0NRahFp1lTI2JSqVGyn1FboxMNd45aZoS+M2N0rllqnRH6LcyOmhqeC3pUrMfN6cyo6ipqRCZoocl6D1aZzunVbkQ9X2QW6PviCB+e7Rhp2+oXCyQBetAE+5S19U+bJ/To7u71jpC6Z0pmgHaOboJ3aFU3V5RHSRe8xTbJ1ShBVgjqgnVHtdGZ4mnjYgOPuqn6+fY6tFxYj7DHTLgRfMyUuQiuTUhdUy1ehg5XR417ro8Fv7Hny4A6aSuilKCj8xydeP4foHYqgJ+LmujhZejBd4R7pJgzG/ePVIx6Fj2qo9AfijyXR5vf0VZwNeu+PI2xPfTGF6Gl8vch7pge5+w2eX5xC1DkhHbvTsmXGdfljsEPEy4JLV3R5CbGvwQtlCua2LRe/B3owVjlduUOZubpj0ALTR9lk44+s5RrQ9+z465x5Y7aOzwvDS006z9DcexlKVeGFooHOkU+j/wLQw/L6EdG2ArVQ/quCy3nMC5HDf6kuyz05Mi6MIu9PLQIItzPOGa4NPQ9Kg8S7waT5dpHnmNu8KacdOkjj1shbOpN4W68sqedqKANM1dXhr6LSliTssoyK3Hh2GMlKg9m/mQuAR25dt2ICrIrpWcl4+mdPCQmKqhuehrUTt4MvZeHREVlUzt5L/RuHhIRlWpbQ3or9ODnIcN0WFRKQIv9PCQuKuv/743Q7if4Kw/Zo94Xle292xuhg8ok3qlM7ovKuAxzOegP5d9q4E2ZLy4q74cOi3xb6gRRKQ+9ok4RlQLLYxGrXRZQp4hKkY24XrIedZKoFIAeNWs7vE+dJiqlxCW8cP2kThSVMrGH3vjzH3WiqBSBnoZtS8U/6jRRKePpie9Q2zgkUVRKJQE71O636yRRKZZu7VGvmp2+FZVyOSKPtQrh6C1vgcQ2Ql3Fb7tLlBB+pu7iEEXqHj9R/yQqZYs131MndQgWqjB9R/2zqJQui+1TR0SleC1vjzomKuULkFvqqKhcoGq6psbJrUMlS70hNU5udy1bn75TN16ImtjuVLao/rywtzltXFQuchNgMzDymAOhRqbeGZS+vhCG34u/lJn0MaHidy5iiZXZLwg9Sy6VuvEjjXBS5Ya+jatmwrgLD07sWb90T7+ktP4da9t0QVv2DshN26Z6uW1T+MXPyvkhc7Op/FiCBkiyfMyvQ/sTATZuM3LIyhw4Ou1dovnITvxHrfiYD3k21J84SNmHSTMBpGqDGJkZPQ9ZTCpzo8ibHMFJQyPo2D65U/eUzTqLKWYVtK4ClyQcT3Ho6TaRYJ7I/gcNyWRdOHpXNV89Qq9Bb1yNcMYRv7AalebotIGzZV1RrNyYaQbbFIr7pKbytNmtTc3/vDG5XANnO7c+pw0kJmlA2hDluLlfO8Fav68pA/TOTeYZfuaJIULijO3oqM8cssUHmJOnmUd3K4RO245ucjyZOX1uXMp7/neGt92531OtksPHI58VsPlf715ki7M5vMJNZ9W2s/HMkB6FHfmAg83/2CPbbjLZ4wsONgQ7klsc+lSG5MrM1Kbb2Q6StieEcpsGHwp2D36URIpZG80YzWSMLcYs4mB8fvzzLwMfF2UymV5mfvz7L7/60I6UIpONv2ohh+8wATRAAzRAAzRAAzRAAzRAAzRAAzRAAzRAAzRAAzRAAzRAAzRAAzRAn2r/AU7dZqalRGeqAAAAAElFTkSuQmCC';

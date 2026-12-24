@@ -1,0 +1,9 @@
+{
+  "name": "review-page",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "PAGE", "class_name": "ReviewPage" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ReviewPage"] }],
+  "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.txt"], "fallthrough": false }],
+  "workers_dev": true
+}
