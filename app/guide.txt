@@ -42,10 +42,12 @@ questions/<name>   one choice the user can make from one or two sentences
 
 items/<name>       something to look at or listen to
   title, question (one line: what do you want to know), subject, stops, holds, pic (small picture),
+  order   a number, 1 first: its place among the reviews of the same subject. Without it the newest comes first. The page folds a subject after two, and offers the next one after an answer.
   intro   two or three plain sentences: what this is, where it will be used, why you ask, what the answer decides. The user comes in cold.
   and ONE of these:
   parts   the page shows them itself, best choice for pictures, films, sounds and texts:
-          [{id, title, text, image | video | audio, alt, options, remark: false}]   options default to Yes, Change it, No; [] = no buttons
+          [{id, title, text, image | video | audio, poster, alt, options, remark: false}]   options default to Yes, Change it, No; [] = no buttons
+          poster = the first picture of a film, "/file/<name>.jpg". Always add one: a phone shows it before anything is loaded
           pickOne: true on the item = one winner. Comes back as picks {"<part id>": {pick, note}, "one": {pick: "<part id>"}}
   url     "/file/<name>.html" (your own page, added with add_file) or a https link, which opens in a new tab.
           Your own page: relative links to files next to it. It has no login. It talks to the review page with

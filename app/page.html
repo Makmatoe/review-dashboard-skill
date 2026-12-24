@@ -20,6 +20,7 @@ main{padding-block:22px 60px}
 #empty{text-align:center;padding:44px 16px;background:var(--panel) var(--tpanel,none);border-radius:var(--round)}
 #empty p{color:var(--soft);margin-top:8px}
 .list{display:grid;gap:10px}
+.sethead{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;margin-top:16px}.sethead:first-child{margin-top:0}.sethead h3{font-size:20px}.sethead p{color:var(--soft);font-size:16px}.sets{justify-self:start;min-height:44px;font-size:16px}:is(.sets,article.inset)+article.solo{margin-top:16px}article.next{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 article{background:var(--panel) var(--tpanel,none);border:1px solid var(--line);border-radius:var(--round);scroll-margin-top:10px}
 .top{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:6px 18px;align-items:center;padding:14px}
 .pic{width:100%;aspect-ratio:16/10;border-radius:11px;overflow:hidden;background:var(--deep);display:grid;place-items:center}
@@ -174,7 +175,7 @@ const kept=id=>{try{return localStorage.getItem('note-'+id)||''}catch{return ''}
 
 // an empty review may go too, but the button says so
 const bare=c=>!c.t.value.trim()&&!picked({parts:c.it.parts,picks:c.picks||c.it.picks});
-const sayPut=c=>{if(!c.busy)for(const b of [c.s,c.quick])text(b,bare(c)?'Put in mailbox without an opinion':'Put in mailbox')};
+const sayPut=c=>{if(!c.busy){const no=bare(c);text(c.s,no?'Put in mailbox without an opinion':'Put in mailbox');text(c.quick,no?'No opinion':'Put in mailbox');c.quick.title=no?'Goes in the mailbox without an opinion':''}};
 function card(it){
  const c={el:mk('article'),it},id=it.id;c.el.id='r-'+id;
  const top=mk('div','top'),pic=mk('div','pic'),img=mk('img'),mid=mk('div'),acts=mk('div','acts');
@@ -197,7 +198,7 @@ const logo=c=>{if(c.img.className!=='logo'){c.img.className='logo';c.img.src=doc
 const saidLast=l=>[l?.answer!=='Your words'&&l?.answer,l?.note].filter(Boolean).join('. ');
 const answered=(c,x)=>{const y=x.reply||'',l=saidLast(x.last),k=y+'|'+l;c.r.hidden=!y&&!l;if(c.rk!==k){c.rk=k;c.r.replaceChildren(...(l?[mk('span','','You said last time: "'+l+'"')]:[]),y)}};
 const waits=(c,x)=>{c.stop.hidden=!x.stops;text(c.stop,x.stops?'Waiting for this: '+holds(x):'')};
-function fill(c){const it=c.it;text(c.h,it.title);text(c.q,it.question);waits(c,it);answered(c,it);text(c.m,(it.again?'New round, ':'Added ')+ago(it.added));
+function fill(c){const it=c.it;text(c.h,it.title);text(c.q,it.question);waits(c,it);answered(c,it);text(c.m,(c.solo?c.solo+', ':'')+(it.again?c.solo?'new round, ':'New round, ':c.solo?'added ':'Added ')+ago(it.added));
  const u=page(it.url),inside=parts(it).length||ours(it.url);c.a.hidden=!u||!parts(it).length&&!!ours(it.url);if(u)c.a.href=u;c.b.hidden=!inside;if(!inside&&!u)c.el.classList.add('away');c.a.classList.toggle('go',!inside);c.a.classList.toggle('tab',!!inside);text(c.a,inside?'New tab':'Open');if(open===c)refill(c);
  const p=asset(it.pic);if(p){if(c.src!==p){c.src=p;c.img.className='';c.img.src=p}}else logo(c);sayPut(c)}
 const others=on=>{document.documentElement.classList.toggle('lock',on);document.querySelector('header').inert=on;for(const e of W.children)e.inert=on&&!e.classList.contains('open');for(let n=W;n.tagName!=='MAIN';n=n.parentElement)for(const e of n.parentElement.children)if(e!==n)e.inert=on};
@@ -212,7 +213,7 @@ async function again(){const o=before;before=null;const c=cards.get(o.id);if(!c|
 async function toggle(c){
  if(open===c){await shut(c);return draw()}
  if(open)await shut(open);
- open=c;stay(c);c.el.classList.add('open');c.view.hidden=false;text(c.b,'Close');
+ open=c;stay(c);c.el.hidden=false;c.el.classList.remove('next');c.el.classList.add('open');c.view.hidden=false;text(c.b,'Close');
  const box=mk('div');c.picks=null;c.ones=[];c.shown=undefined;c.frame=null;refill(c);
  others(true);c.b.focus({preventScroll:true});enter('review');
  if(parts(c.it).length)box.append(...sheet(c));else{const f=mk('iframe');f.title=c.it.title;f.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');c.frame=f;f.src='/file/'+ours(c.it.url);box.classList.add('framed');box.append(f)}
@@ -222,10 +223,12 @@ function keepPicks(c,wait){clearTimeout(c.later);c.later=setTimeout(()=>db.doc('
 // one line of what was tapped and typed in a review, for the mailbox and the list below it
 function picked(x){const k=x.picks||{},n=id=>parts(x).find(p=>p.id===id)?.title||k[id].title||(id==='one'?'':id);return Object.keys(k).filter(id=>k[id]?.pick||k[id]?.note).map(id=>id==='one'?'Picked '+(k.one.title||k.one.pick):n(id)+': '+[k[id].pick,k[id].note].filter(Boolean).join(', ')).join('. ')}
 function savePart(c,id,v){c.picks={...(c.picks||c.it.picks||{})};c.picks[id]={...(c.picks[id]||{}),...v};sayPut(c);keepPicks(c,'pick' in v?0:700)}
+// a film without a poster fetches its first picture when it comes near the screen, so there is no black box
+const near=window.IntersectionObserver?new IntersectionObserver(l=>{for(const e of l)if(e.isIntersecting){near.unobserve(e.target);if(e.target.paused&&!e.target.currentTime){e.target.preload='metadata';e.target.src+='#t=0.05'}}},{rootMargin:'200px'}):null,peek=x=>near?.observe(x);
 function sheet(c){const it=c.it,now=c.picks||it.picks||{},old=it.last?.picks||{},wrap=mk('div','sheet');if(it.intro||it.question)wrap.append(mk('p','intro',it.intro||it.question));
  if(old.one?.pick)wrap.append(mk('p','reply','You picked last time: '+(old.one.title||old.one.pick)));
  const grid=mk('div','partgrid'+(it.pickOne?' few':''));for(const p of parts(it)){const e=mk('section','part'),m=page(p.image||p.video||p.audio);e.append(mk('h4','',p.title||p.id));if(p.text)e.append(mk('p','',p.text));
-  if(m){const x=mk(p.image?'img':p.video?'video':'audio');x.src=m;if(p.image){x.alt=p.alt||p.title||'';const a=mk('a');a.href=m;a.target='_blank';a.rel='noopener';a.className='zoomable';a.onclick=y=>{if(y.ctrlKey||y.metaKey)return;y.preventDefault();zoom(m,x.alt)};a.append(x);e.append(a)}else{x.controls=true;x.preload='none';x.onplay=()=>{for(const o of wrap.querySelectorAll('video,audio'))if(o!==x)o.pause()};e.append(x)}}
+  if(m){const x=mk(p.image?'img':p.video?'video':'audio');x.src=m;if(p.image){x.alt=p.alt||p.title||'';const a=mk('a');a.href=m;a.target='_blank';a.rel='noopener';a.className='zoomable';a.onclick=y=>{if(y.ctrlKey||y.metaKey)return;y.preventDefault();zoom(m,x.alt)};a.append(x);e.append(a)}else{x.controls=true;x.preload='none';if(p.video){const f=asset(p.poster);if(f)x.poster=f;else peek(x)}x.onplay=()=>{for(const o of wrap.querySelectorAll('video,audio'))if(o!==x)o.pause()};e.append(x)}}
   const said=saidLast({note:old[p.id]?.note,answer:old[p.id]?.pick});if(said)e.append(mk('p','reply','You said last time: "'+said+'"'));
   const opts=Array.isArray(p.options)?p.options:it.pickOne?[]:['Yes','Change it','No'];if(opts.length){const d=mk('div','chips');d.setAttribute('role','group');d.setAttribute('aria-label',p.title||p.id);for(const o of opts){const b=mk('button','',o);b.setAttribute('aria-pressed',now[p.id]?.pick===o);b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';for(const y of d.children)y.setAttribute('aria-pressed',on&&y===b);savePart(c,p.id,{pick:on?o:''})};d.append(b)}e.append(d)}
   if(it.pickOne){const b=mk('button','one','Pick this one'),is=()=>(c.picks||c.it.picks||{}).one?.pick===p.id,set=()=>{b.setAttribute('aria-pressed',is());text(b,is()?'Picked':'Pick this one')};b.onclick=()=>{savePart(c,'one',is()?{pick:'',title:''}:{pick:p.id,title:p.title||p.id});for(const f of c.ones)f()};c.ones.push(set);set();e.append(b)}
@@ -252,10 +255,10 @@ const api=async(path,body)=>{const r=await fetch(path,body===undefined?{}:{metho
 // "was" keeps what a new answer replaces, for when it is taken out again.
 const ready=(col,x,data)=>db.doc(col+'/'+x.id).update({...data,state:'ready',readyAt:new Date().toISOString(),was:{note:x.note||'',answer:x.answer||''}});
 async function submit(c){
- const it=c.it,note=c.t.value.trim();if(!db||c.busy)return;c.busy=true;c.s.disabled=c.quick.disabled=true;text(c.s,'Saving');text(c.e,'');
+ const it=c.it,note=c.t.value.trim(),nx=open===c&&after(it);if(!db||c.busy)return;c.busy=true;c.s.disabled=c.quick.disabled=true;text(c.s,'Saving');text(c.e,'');
  try{clearTimeout(c.later);await ready('items',it,{note,...(c.picks?{picks:c.picks}:{})});c.picks=null;keep(it.id,'')}
  catch{c.busy=false;c.s.disabled=c.quick.disabled=false;c.el.classList.add('away');sayPut(c);text(c.e,'Not saved. Check your connection and tap again.');return}
- c.busy=false;if(open===c){await shut(c);draw()}}
+ c.busy=false;if(open===c){await shut(c);draw();if(nx)setTimeout(()=>offer(nx),150)}}
 const reopen=async(it,b)=>{b.disabled=true;try{await db.doc('items/'+it.id).update({state:'waiting',added:new Date().toISOString(),again:false})}catch{b.disabled=false;$('#note').textContent='That did not work. Try again.'}};
 const status=it=>{const n=aiName(it.takenBy);return it.state==='ready'?'In your mailbox, not sent yet':it.back&&it.state!=='done'?'Taking it back':it.state==='done'?'Done':it.state==='picked'?(n||'Your AI')+' is working on it':'Sent'};
 // one-tap questions. typed: a tap is not enough for that step, so there is no button, only where to answer
@@ -490,7 +493,7 @@ async function takeOut(x,b,change){if(!db||sending||b.disabled)return;b.disabled
 function goTo(x){let t;if(x.action==='say'){const c=cells.get(x.subject);if(!c){only=big='';draw()}const d=cells.get(x.subject);if(d){if(d.body.hidden)d.f.click();toggleMenu(d,true);t=d.t}}
  else if(x.action==='missing'){if($('#miss').hidden)$('#miss-b').click();t=$('#miss-t')}else if(x.action==='idea')t=$('#idea-t');
  else if(x.a){const c=pairs.get(x.id);if(c){toggleMenu(c,true);t=c.own.t}}else if(x.col==='todos'){const c=tcells.get(x.id);if(c){if(c.body.hidden)c.f.click();t=c.t}}
- else if(x.col==='questions')t=qcells.get(x.id)?.t;else{const c=cards.get(x.id);t=c?.b}
+ else if(x.col==='questions')t=qcells.get(x.id)?.t;else{const c=cards.get(x.id);if(c){c.keep=true;c.el.hidden=false}t=c?.b}
  if(t){t.scrollIntoView({block:'center'});t.focus({preventScroll:true})}}
 // one line for each press on Send, with everything that went along under it
 function sends(work){const by=new Map();for(const x of work)by.has(x.sentAt)?by.get(x.sentAt).push(x):by.set(x.sentAt,[x]);
@@ -522,14 +525,32 @@ function row(it){const r=mk('div','row');r.dataset.s=it.state;const l=mk('div'),
  if(it.col&&!it.back&&!MOVE[it.action]&&['sent','picked'].includes(it.state)){const x=mk('button','','Take it back');x.onclick=()=>takeBack(it,x);b.append(x)}
  r.append(l,b);return r}
 let last='',planReady=false;
+// the waiting reviews by subject: in the order of the subjects, inside one by its own `order`. More than one = a heading, the first two and a button for the rest
+const unfolded=new Set(),heads=new Map(),num=(x,d)=>Number.isFinite(x?.order)?x.order:d;
+function lineup(wait){const by=new Map();for(const it of wait){const s=subs.find(s=>s.id===it.subject&&s.title),k=s?s.id:' '+it.id;by.has(k)?by.get(k).list.push(it):by.set(k,{k,s,list:[it]})}
+ const at=g=>{const n=Object.keys(GROUPS).indexOf(g.s?.group);return !g.s?99:n<0?98:n},stops=x=>x.stops===true;
+ for(const g of by.values())g.list.sort((a,b)=>stops(b)-stops(a)||num(a,1e9)-num(b,1e9));
+ return [...by.values()].sort((a,b)=>b.list.some(stops)-a.list.some(stops)||at(a)-at(b)||num(a.s,99)-num(b.s,99)||String(a.s?.title||'').localeCompare(b.s?.title||''))}
+const begun=c=>c.keep||!bare(c);
+const waiting=()=>items.filter(up).sort((a,b)=>(b.stops===true)-(a.stops===true)||String(b.added).localeCompare(a.added));
+// after an answer: the next one of the same subject that has no answer yet, one tap away
+function after(it){const g=lineup(waiting()).find(g=>g.s&&g.list.some(x=>x.id===it.id));if(!g)return null;const n=g.list.findIndex(x=>x.id===it.id);return [...g.list.slice(n+1),...g.list.slice(0,n)].find(x=>{const c=cards.get(x.id);return c&&bare(c)})?.id||null}
+function offer(id){const c=cards.get(id);if(!c||open)return;for(const x of cards.values())if(x.el.classList.contains('next')){x.el.classList.remove('next');text(x.b,'Open')}c.keep=true;c.el.hidden=false;c.el.classList.add('next');text(c.b,'Open next');c.el.scrollIntoView({block:'center'});(c.b.hidden?c.a:c.b).focus({preventScroll:true})}
+function arrange(list){const want=[];for(const [k,h] of heads)if(!list.some(g=>g.k===k&&g.list.length>1)){h.el.remove();h.more.remove();heads.delete(k)}
+ for(const g of list){const cs=g.list.map(x=>cards.get(x.id));if(cs.length<2){cs[0].el.hidden=false;cs[0].el.classList.remove('inset');cs[0].el.classList.add('solo');want.push(cs[0].el);continue}
+  let h=heads.get(g.k);if(!h){h={el:mk('div','sethead'),h:mk('h3'),n:mk('p'),more:mk('button','sets')};h.el.append(h.h,h.n);h.more.onclick=()=>{unfolded.has(g.k)?unfolded.delete(g.k):unfolded.add(g.k);draw()};heads.set(g.k,h)}
+  text(h.h,g.s.title);text(h.n,cs.length+' waiting');const all=unfolded.has(g.k);let shut=0,free=0;
+  for(const c of cs){c.el.classList.remove('solo');c.el.classList.add('inset');const own=begun(c),on=all||own||free<2;if(!own)free++;c.el.hidden=!on;if(!on)shut++}
+  h.more.hidden=!shut&&!(all&&free>2);text(h.more,shut?`Show ${shut} more`:'Show fewer');h.more.setAttribute('aria-label',h.more.textContent+', '+g.s.title);h.more.setAttribute('aria-expanded',all);want.push(h.el,...cs.map(c=>c.el),h.more)}
+ want.forEach((e,n)=>{if(W.children[n]!==e)W.insertBefore(e,W.children[n]||null)})}
 function draw(){
- const wait=items.filter(up).sort((a,b)=>(b.stops===true)-(a.stops===true)||String(b.added).localeCompare(a.added)),sent=[...items,...asks,...qs,...overs,...tds].filter(i=>i.state==='done').sort((a,b)=>String(b.sentAt||b.resultAt||'').localeCompare(a.sentAt||a.resultAt||''));
+ const wait=waiting(),groups=lineup(wait),sent=[...items,...asks,...qs,...overs,...tds].filter(i=>i.state==='done').sort((a,b)=>String(b.sentAt||b.resultAt||'').localeCompare(a.sentAt||a.resultAt||''));
  // the open review only closes when the owner closes or answers it, whatever happens to the list meanwhile
  for(const [id,c] of cards)if(!wait.some(i=>i.id===id)){if(open===c){const it=items.find(i=>i.id===id);if(it)c.it=it;continue}c.el.remove();cards.delete(id)}
  // cards never move while one is open: moving an element reloads the page inside it
- wait.forEach(it=>{let c=cards.get(it.id);if(!c){c=card(it);cards.set(it.id,c)}c.it=it;fill(c)});
+ wait.forEach(it=>{let c=cards.get(it.id);if(!c){c=card(it);cards.set(it.id,c)}c.it=it;c.solo=groups.find(g=>g.s&&g.list.length===1&&g.list[0]===it)?.s.title||'';fill(c)});
  if(open)wait.forEach(it=>{const e=cards.get(it.id).el;if(!e.isConnected)W.append(e)});
- else wait.forEach((it,n)=>{const e=cards.get(it.id).el;if(W.children[n]!==e)W.insertBefore(e,W.children[n]||null)});
+ else arrange(groups);
  const todo=wait.length+qs.filter(up).length+tds.filter(up).length;text($('#count'),todo?todo+(todo===1?' thing waits for you':' things wait for you'):'Nothing waits for you');
  $('#rev').hidden=!wait.length;$('#empty').hidden=wait.length+qs.filter(up).length>0;$('#sent').hidden=!sent.length;text($('#empty p'),every().some(x=>x.state==='ready')?'Your answers are in the mailbox below. Send them when you want.':ais.length?'New pages show up here by themselves.':'Next: let Claude or ChatGPT in. See Settings, Connected AIs.');
  const show=all?sent:sent.slice(0,3),k=JSON.stringify([show,Math.floor(Date.now()/6e4)]);if(k!==last){last=k;D.replaceChildren(...show.map(row))}
