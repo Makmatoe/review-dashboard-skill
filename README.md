@@ -1,6 +1,8 @@
 # Review dashboard
 
-A skill that gives you one private page for everything your AI needs from you. It puts its questions, drafts and small jobs there. You answer when it suits you, press Send once, and it gets to work.
+A skill for building your Roblox game with an AI. It gives you one private page for everything the AI needs from you: which shop screen, how hard the obby should be, what only you can test on your phone. You answer when it suits you, press Send once, and it gets to work.
+
+It is made for Roblox development, and works just as well for [other projects](#not-only-for-roblox).
 
 Made by Studstar Studios. The skill itself is [`SKILL.md`](SKILL.md).
 
@@ -8,7 +10,7 @@ Made by Studstar Studios. The skill itself is [`SKILL.md`](SKILL.md).
 
 ## Why
 
-With a few chats running, the same things go wrong every time: a question scrolls away, "still working" turns out not to be true, and every small answer wakes the AI and costs usage. This page fixes those three.
+With one chat on the UI, one on the map and one on the scripts, the same things go wrong every time: a question scrolls away, "still working" turns out not to be true, and every small answer wakes the AI and costs usage. This page fixes those three.
 
 - **Everything that waits for you is in one place**, with the context you need to decide.
 - **You see what really happens.** A subject counts as "working" only while the AI gives a sign of life.
@@ -17,25 +19,40 @@ With a few chats running, the same things go wrong every time: a question scroll
 
 ## An example
 
-This is a real run, done with Claude Code on one computer. The garden is made up, and a test script played the user in a browser.
+This is a real run, done with Claude Code on one computer. The game is made up, and a test script played the developer in a browser.
 
-> Make me a review page on this computer for our community garden's open day on Saturday 17 April. Let me pick the poster there, and ask me what you still need to know.
+> Make me a review page on this computer for my Roblox obby, Cloud Hopper. Let me pick the shop screen there, and ask me what you still need to know.
 
-It started the page, wrote five subjects, two questions and one small job, and put up three posters to choose from:
+It started the page, wrote five subjects (screens, map, scripts and sound), two questions and one small job, and put up three shop screens to choose from:
 
-![Three posters side by side with a button under each](docs/review.jpg)
+![Three shop screens side by side with a button under each](docs/review.jpg)
 
-The user picked "Dig in", wrote "Make the date bigger, I read it last", answered both questions and pressed Send once:
+The developer picked "Four cards", wrote "Make the buy buttons bigger, I keep missing them on my phone", answered both questions and pressed Send once:
 
 ![The mailbox with three answers and one Send button](docs/mailbox.jpg)
 
-The AI heard it at once, took all three answers, made the date bigger and put the poster back for a second look, with the old remark above it:
+The AI heard it at once and took all three answers. It wrote the number of stages and the fall rule in a small Luau settings module, drew the shop again with bigger buttons, and put it back for a second look with the old remark above it:
 
-![After Send: the new poster waits, two answers are done](docs/after-send.jpg)
+![After Send: the new shop screen waits, two answers are done](docs/after-send.jpg)
 
 On a phone:
 
 <img src="docs/phone.jpg" width="300" alt="The page on a phone">
+
+## What it is good for in a Roblox project
+
+- **Looks:** UI screens, icons, thumbnails, map and creature drafts next to each other, with a remark per picture
+- **Sound and motion:** sounds and short films play on the page
+- **Design choices:** prices, odds, difficulty, what goes in the next update
+- **Playtests:** the things only you can check, such as a jump on a real phone
+
+The page doesn't connect to Roblox or Studio. Your AI builds and exports the way it already does, and shows you the result here.
+
+## Not only for Roblox
+
+Nothing in the skill is tied to Roblox. This is the same page for a made-up garden open day:
+
+![The page in another look, for a garden open day](docs/other-uses.jpg)
 
 ## Install
 
