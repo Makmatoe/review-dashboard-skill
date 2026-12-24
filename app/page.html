@@ -172,6 +172,9 @@ const ago=t=>{const m=Math.max(0,Math.round((Date.now()-Date.parse(t))/6e4));ret
 const keep=(id,v)=>{try{v?localStorage.setItem('note-'+id,v):localStorage.removeItem('note-'+id)}catch{}};
 const kept=id=>{try{return localStorage.getItem('note-'+id)||''}catch{return ''}};
 
+// an empty review may go too, but the button says so
+const bare=c=>!c.t.value.trim()&&!picked({parts:c.it.parts,picks:c.picks||c.it.picks});
+const sayPut=c=>{if(!c.busy)for(const b of [c.s,c.quick])text(b,bare(c)?'Put in mailbox without an opinion':'Put in mailbox')};
 function card(it){
  const c={el:mk('article'),it},id=it.id;c.el.id='r-'+id;
  const top=mk('div','top'),pic=mk('div','pic'),img=mk('img'),mid=mk('div'),acts=mk('div','acts');
@@ -184,7 +187,7 @@ function card(it){
  acts.append(c.b,c.a,quick);top.append(pic,mid,acts);
  c.view=mk('div','view');c.view.hidden=true;
  const send=mk('div','send'),box=mk('div'),l=mk('label','','Remark (optional)');
- c.t=mk('textarea');c.t.id='n-'+id;c.t.maxLength=8000;l.htmlFor=c.t.id;c.t.value=kept(id);c.t.oninput=()=>keep(id,c.t.value);box.append(l,c.t);
+ c.t=mk('textarea');c.t.id='n-'+id;c.t.maxLength=8000;l.htmlFor=c.t.id;c.t.value=kept(id);c.t.oninput=()=>{keep(id,c.t.value);sayPut(c)};box.append(l,c.t);
  c.s=mk('button','go','Put in mailbox');c.s.id='send-'+id;c.s.onclick=()=>submit(c);
  c.e=mk('p','err');c.e.setAttribute('role','alert');send.append(box,c.s,c.e);
  c.el.onkeydown=e=>{if(e.key==='Escape'&&open===c){shut(c);c.b.focus({preventScroll:true})}};
@@ -196,7 +199,7 @@ const answered=(c,x)=>{const y=x.reply||'',l=saidLast(x.last),k=y+'|'+l;c.r.hidd
 const waits=(c,x)=>{c.stop.hidden=!x.stops;text(c.stop,x.stops?'Waiting for this: '+holds(x):'')};
 function fill(c){const it=c.it;text(c.h,it.title);text(c.q,it.question);waits(c,it);answered(c,it);text(c.m,(it.again?'New round, ':'Added ')+ago(it.added));
  const u=page(it.url),inside=parts(it).length||ours(it.url);c.a.hidden=!u||!parts(it).length&&!!ours(it.url);if(u)c.a.href=u;c.b.hidden=!inside;if(!inside&&!u)c.el.classList.add('away');c.a.classList.toggle('go',!inside);c.a.classList.toggle('tab',!!inside);text(c.a,inside?'New tab':'Open');if(open===c)refill(c);
- const p=asset(it.pic);if(p){if(c.src!==p){c.src=p;c.img.className='';c.img.src=p}}else logo(c)}
+ const p=asset(it.pic);if(p){if(c.src!==p){c.src=p;c.img.className='';c.img.src=p}}else logo(c);sayPut(c)}
 const others=on=>{document.documentElement.classList.toggle('lock',on);document.querySelector('header').inert=on;for(const e of W.children)e.inert=on&&!e.classList.contains('open');for(let n=W;n.tagName!=='MAIN';n=n.parentElement)for(const e of n.parentElement.children)if(e!==n)e.inert=on};
 async function shut(c){c.view.hidden=true;c.far?.end();if(open===c)others(false);c.el.classList.remove('open');text(c.b,'Open');if(open===c){open=null;stay(null);gone('review')}c.view.replaceChildren();c.frame=null}
 // a new version of this page reloads it: the review that was open opens again, at the same height
@@ -218,7 +221,7 @@ async function toggle(c){
 function keepPicks(c,wait){clearTimeout(c.later);c.later=setTimeout(()=>db.doc('items/'+c.it.id).update({picks:c.picks}).then(()=>text(c.e,'')).catch(()=>text(c.e,'Not saved. Check your connection.')),wait)}
 // one line of what was tapped and typed in a review, for the mailbox and the list below it
 function picked(x){const k=x.picks||{},n=id=>parts(x).find(p=>p.id===id)?.title||k[id].title||(id==='one'?'':id);return Object.keys(k).filter(id=>k[id]?.pick||k[id]?.note).map(id=>id==='one'?'Picked '+(k.one.title||k.one.pick):n(id)+': '+[k[id].pick,k[id].note].filter(Boolean).join(', ')).join('. ')}
-function savePart(c,id,v){c.picks={...(c.picks||c.it.picks||{})};c.picks[id]={...(c.picks[id]||{}),...v};keepPicks(c,'pick' in v?0:700)}
+function savePart(c,id,v){c.picks={...(c.picks||c.it.picks||{})};c.picks[id]={...(c.picks[id]||{}),...v};sayPut(c);keepPicks(c,'pick' in v?0:700)}
 function sheet(c){const it=c.it,now=c.picks||it.picks||{},old=it.last?.picks||{},wrap=mk('div','sheet');if(it.intro||it.question)wrap.append(mk('p','intro',it.intro||it.question));
  if(old.one?.pick)wrap.append(mk('p','reply','You picked last time: '+(old.one.title||old.one.pick)));
  const grid=mk('div','partgrid'+(it.pickOne?' few':''));for(const p of parts(it)){const e=mk('section','part'),m=page(p.image||p.video||p.audio);e.append(mk('h4','',p.title||p.id));if(p.text)e.append(mk('p','',p.text));
@@ -241,7 +244,7 @@ addEventListener('popstate',()=>{if(skip){skip--;return}const n=layers.pop();if(
 // a page from this site runs apart in its frame. It says {review:'ready'}, gets {review:'saved', picks, last}, and hands over {review:'picks', picks:{id:{pick,note}}}
 addEventListener('message',e=>{const c=open,d=e.data;if(!c?.frame||e.source!==c.frame.contentWindow)return;if(d?.review==='ready')e.source.postMessage({review:'saved',picks:c.picks||c.it.picks||{},last:c.it.last||null},'*');
  if(d?.review==='field'){if(!c.far)bridge(c);c.far?.field(d)}
- if(d?.review==='picks'&&d.picks&&typeof d.picks==='object'&&JSON.stringify(d.picks).length<60000){c.picks={...(c.it.picks||{}),...(c.picks||{}),...d.picks};keepPicks(c,300)}});
+ if(d?.review==='picks'&&d.picks&&typeof d.picks==='object'&&JSON.stringify(d.picks).length<60000){c.picks={...(c.it.picks||{}),...(c.picks||{}),...d.picks};sayPut(c);keepPicks(c,300)}});
 // Send goes to the site, and the site wakes the AIs the answers are for
 let ais=[];const aiName=id=>ais.find(a=>a.id===id)?.name||'',them=()=>ais.length===1?ais[0].name:ais.length?'Your AIs':'Your AI';
 const api=async(path,body)=>{const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(r.status===401){location.reload();throw Error('Log in again')}const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(d.error||'Failed'),{status:r.status});return d};
@@ -251,7 +254,7 @@ const ready=(col,x,data)=>db.doc(col+'/'+x.id).update({...data,state:'ready',rea
 async function submit(c){
  const it=c.it,note=c.t.value.trim();if(!db||c.busy)return;c.busy=true;c.s.disabled=c.quick.disabled=true;text(c.s,'Saving');text(c.e,'');
  try{clearTimeout(c.later);await ready('items',it,{note,...(c.picks?{picks:c.picks}:{})});c.picks=null;keep(it.id,'')}
- catch{c.busy=false;c.s.disabled=c.quick.disabled=false;c.el.classList.add('away');text(c.s,'Put in mailbox');text(c.e,'Not saved. Check your connection and tap again.');return}
+ catch{c.busy=false;c.s.disabled=c.quick.disabled=false;c.el.classList.add('away');sayPut(c);text(c.e,'Not saved. Check your connection and tap again.');return}
  c.busy=false;if(open===c){await shut(c);draw()}}
 const reopen=async(it,b)=>{b.disabled=true;try{await db.doc('items/'+it.id).update({state:'waiting',added:new Date().toISOString(),again:false})}catch{b.disabled=false;$('#note').textContent='That did not work. Try again.'}};
 const status=it=>{const n=aiName(it.takenBy);return it.state==='ready'?'In your mailbox, not sent yet':it.back&&it.state!=='done'?'Taking it back':it.state==='done'?'Done':it.state==='picked'?(n||'Your AI')+' is working on it':'Sent'};
@@ -507,13 +510,13 @@ function mailbox(){const age=x=>Date.now()-Date.parse(x.sentAt),list=every().fil
  const k=JSON.stringify([list,work,sending,subs.map(x=>x.title),Math.floor(Date.now()/6e4)]);if(k===boxKey)return;const L=$('#bar-l'),A=document.activeElement;if(L.contains(A)&&boxKey&&JSON.parse(boxKey).slice(0,3).join()===JSON.parse(k).slice(0,3).join())return;boxKey=k;
  const groups=new Map();for(const x of list){const g=subs.find(s=>s.id===x.subject)?.title||(x.a?'Too close together':x.action==='queue'?(setup.queue?.title||'One at a time'):x.action==='missing'?'This page':'Other');groups.has(g)?groups.get(g).push(x):groups.set(g,[x])}
  const mine=x=>{const r=mk('div','row'),t=mk('div'),h=mk('p'),w=holds(x);h.style.color='inherit';h.append(mk('b','',x.action==='say'||MOVE[x.action]?x.note:titled(x)));t.append(h);
-  const said=x.a?chosen(x):x.action==='say'||MOVE[x.action]?'':x.action?x.note:[x.answer,picked(x),x.note].filter(Boolean).join('. ')||'Looked at, no remark';if(said)t.append(mk('p','',said));if(w)t.append(mk('p','s',`${sentence(w)} can't go on until you send this`));
+  const said=x.a?chosen(x):x.action==='say'||MOVE[x.action]?'':x.action?x.note:[x.note,x.answer,picked(x)].filter(Boolean).join('. ')||'Looked at, no opinion';if(said)t.append(mk('p','',said));if(w)t.append(mk('p','s',`${sentence(w)} can't go on until you send this`));
   const bs=mk('div','btns'),btn=(v,f)=>{const b=mk('button','',v);b.setAttribute('aria-label',v+': '+titled(x));b.disabled=sending;b.onclick=()=>f(b);bs.append(b)},u=page(x.url);
   if(u&&!x.action){const a=mk('a','full','Open');a.href=u;a.target='_blank';a.rel='noopener';bs.append(a)}
   if(x.action!=='queue'&&!MOVE[x.action])btn('Change',b=>takeOut(x,b,true));btn('Remove',b=>takeOut(x,b,false));if(list.length>1)btn('Send this',()=>sendList([x]));r.append(t,bs);return r};
  L.replaceChildren(...[...groups].flatMap(([g,xs])=>[mk('h3','',g),...xs.map(mine)]),...(work.length?[mk('h3','','Sent, not finished yet'),...sends(work)]:[]));if(!L.childElementCount)showBox(false)}
 $('#bar-b').onclick=()=>showBox($('#bar-l').hidden);$('#bar').onkeydown=e=>{if(e.key==='Escape'){showBox(false);$('#bar-b').focus()}};
-function row(it){const r=mk('div','row');r.dataset.s=it.state;const l=mk('div'),h=mk('p');h.style.color='inherit';h.append(mk('b','',titled(it)+(it.answer&&!it.a&&!it.action?(it.question?' ':': ')+it.answer:'')),' ');h.append(mk('span','s',status(it)));l.append(h,mk('p','',[it.result,it.a?'You: '+chosen(it):picked(it),it.note&&(it.action?'You: ':'You added: ')+it.note,ago(it.resultAt||it.sentAt)].filter(Boolean).join(' · ')));
+function row(it){const r=mk('div','row');r.dataset.s=it.state;const l=mk('div'),h=mk('p');h.style.color='inherit';h.append(mk('b','',titled(it)+(it.answer&&!it.note&&!it.a&&!it.action?(it.question?' ':': ')+it.answer:'')),' ');h.append(mk('span','s',status(it)));l.append(h,mk('p','',[it.result,it.note&&!it.a&&'You: '+it.note,it.a?'You: '+chosen(it):picked(it)||it.note&&!it.action&&it.answer&&it.answer!=='Your words'&&'Tapped: '+it.answer,ago(it.resultAt||it.sentAt)].filter(Boolean).join(' · ')));
  const b=mk('div','btns'),u=page(it.url);if(u){const a=mk('a','full','Look back');a.href=u;a.target='_blank';a.rel='noopener';b.append(a)}
  if(it.state!=='done'&&!it.action&&!it.answer&&!it.a){const x=mk('button','','Not finished yet');x.id='back-'+it.id;x.onclick=()=>reopen(it,x);b.append(x)}
  if(it.col&&!it.back&&!MOVE[it.action]&&['sent','picked'].includes(it.state)){const x=mk('button','','Take it back');x.onclick=()=>takeBack(it,x);b.append(x)}
@@ -626,7 +629,7 @@ const store={collection:c=>({onSnapshot:f=>{subsOn[c]=f;if(cache[c])f(shot(c))}}
 const ROUTINE=/^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/[\w-]+\/fire$/,hashed=()=>location.hash.startsWith('#wake=')&&ROUTINE.test(location.hash.slice(6))?location.hash.slice(6):'',wakeUrl=hashed();let woke=false;
 addEventListener('hashchange',()=>{if(hashed())location.reload()}); // the page was open already: only the end of the address changed
 function people(){const L=$('#set-ais');if(L.contains(document.activeElement)||L.querySelector('.say:not([hidden])'))return;L.replaceChildren(...ais.map(a=>{const x0=mk('div','person'),t=mk('div'),b=mk('div','row2'),e=mk('p','err'),failed=a.wake&&a.wake!=='events'&&a.lastWake?.how==='failed';t.append(mk('b','',a.name),mk('p','',`${a.seen?'Was here '+ago(a.seen):'Connected, not used yet'}. ${failed?'Could not be woken last time.':a.wake?'Starts as soon as you press Send.':'Reads what you send at its next check.'}`));
- const w=mk('button','',a.wake?'Change how it wakes up':'Start it on Send'),x=mk('button','','Disconnect'),f=mk('div','say');f.hidden=true;w.onclick=()=>{f.hidden=!f.hidden};const how2=mk('p','','Your AI can give you these two, ask it: "How do I wake you from my review page?"');f.append(how2);const field=(l,type)=>{const i=mk('input'),n=mk('label','',l),d=mk('div');i.type=type;i.id='w-'+a.id+type;i.autocomplete='off';n.htmlFor=i.id;d.append(n,i);f.append(d);return i},u=field('Wake-up address','url'),k=field('Token (stays on this site)','password'),s=mk('button','go','Save and test');f.append(s);
+ const w=mk('button','',a.wake?'Change how it wakes up':'Start it on Send'),x=mk('button','','Disconnect'),f=mk('div','say');f.hidden=true;w.onclick=()=>{f.hidden=!f.hidden};const how2=mk('p','','Your AI can give you these two, ask it: "How do I wake you from my review page?" An AI that runs on your own computer needs no address: it keeps a waiting call open and hears Send by itself.');f.append(how2);const field=(l,type)=>{const i=mk('input'),n=mk('label','',l),d=mk('div');i.type=type;i.id='w-'+a.id+type;i.autocomplete='off';n.htmlFor=i.id;d.append(n,i);f.append(d);return i},u=field('Wake-up address','url'),k=field('Token (stays on this site)','password'),s=mk('button','go','Save and test');f.append(s);
  s.onclick=async()=>{if(u.value&&!k.value){text(e,'Paste the token first.');return}s.disabled=true;text(e,'');try{const {how}=await api('/api/ais',{id:a.id,wake:{url:u.value,token:k.value}});text(e,!u.value?'Off.':how==='ok'?'It works.':'Saved, but the test did not get through. Check the address and the token.');k.value='';if(how!=='ok')u.parentElement.hidden=false}catch(y){text(e,y.message)}s.disabled=false};
  let sure=false;x.onclick=async()=>{if(!sure){sure=true;text(x,'Tap again to disconnect');setTimeout(()=>{sure=false;text(x,'Disconnect')},5000);return}try{await api('/api/ais',{id:a.id,remove:true});x.blur();await pull()}catch(y){text(e,y.message)}};const y=mk('button','','Copy a key'),g=mk('p','');g.hidden=true;y.title='For scripts and cloud projects that open this page without a login';y.onclick=async()=>{y.disabled=true;try{const {key}=await api('/api/ais',{id:a.id,key:true});g.hidden=false;try{await navigator.clipboard.writeText(key);text(g,'The key is copied. Paste it in the secret store now, it is not shown again. Never in a chat.')}catch{text(g,'Copy this now, it is not shown again: '+key)}}catch(z){text(e,z.message)}y.disabled=false};
  if(wakeUrl&&a.id==='claude'){f.hidden=false;u.value=wakeUrl}else{const w0=setup.wake?.[a.id];if(!a.wake&&typeof w0==='string'&&ROUTINE.test(w0))u.value=w0}if(u.value){u.parentElement.hidden=true;text(how2,'Paste only the token of your scheduled task. The address is known already.')}b.append(w,y,x);x0.append(t,b,f,g,e);return x0}))}
