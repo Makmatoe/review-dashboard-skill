@@ -121,6 +121,9 @@ section{scroll-margin-top:12px}
 .framed iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}.sheet{max-width:1500px;margin:auto;padding:16px max(2.5vw,14px) 40px}.sheet .intro{font-size:18px;max-width:70ch;margin-bottom:14px}.partgrid.few{grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr))!important}.partgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:start}.part{padding:14px;border-radius:var(--round);border:1px solid var(--line);background:var(--panel);display:grid;gap:10px}.part h4{font:var(--hw) 19px/1.25 var(--fh);margin:0}.sheet .reply{margin:0 0 4px}.part :is(img,video){display:block;width:100%;height:auto;max-height:75vh;object-fit:contain;border-radius:10px;background:var(--deep)}.part audio{width:100%}.part label{margin:0 0 -6px}.one[aria-pressed=true]{background:var(--sel);color:var(--onsel);font-weight:600}a.full.go{background:var(--accent);color:var(--on);border-color:transparent}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{font-size:16px;min-height:44px;text-align:left}.chips button[aria-pressed=true]{background:var(--sel);color:var(--onsel);border-color:transparent;font-weight:600}.looks button[aria-checked=true]{outline:3px solid var(--accent);outline-offset:2px}#setup .row2{display:flex;flex-wrap:wrap;gap:9px}#setup label{margin-top:11px}
 
+.also{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px;font-size:15px;color:var(--soft)}.also select{font:400 15px/1.3 var(--fb);min-height:36px;max-width:100%;padding:0;border:0;background:none;color:var(--soft)}.also option{color:var(--text);background:var(--field)}.says{margin:6px 0;padding:8px 12px;border-left:3px solid var(--accent);background:var(--deep);border-radius:6px;white-space:pre-line}.says b{font-weight:600}
+body[data-me] :is(#setup,#plan,#todo,#arch,#miss-b,#miss){display:none!important}
+
 /* wide window: what needs the owner on the left, what runs on the right */
 @media(min-width:1000px){.in{max-width:1800px;padding-inline:max(2vw,16px)}header{padding-block:9px}header img{width:36px;height:36px}header .in>div{display:flex;align-items:baseline;gap:16px}h1{font-size:30px}#count{margin:0}header nav.in{display:none}main{padding-block:16px 50px}
 .wide{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px;align-items:start}.side{gap:20px}h2{font-size:22px}.runs{margin:0}#new{margin-top:12px}
@@ -145,6 +148,7 @@ article.open{height:var(--vh,auto);top:var(--vt,0)}html.typing #bar{display:none
 <details id="s-checks"><summary><b>Checking the work</b><span></span></summary><div class="set-in"><p>How often your AI looks by itself if everything still moves. This costs usage.</p><div class="list" id="set-checks" role="radiogroup" aria-label="Checking the work"></div></div></details>
 <details id="s-notify"><summary><b>Messages to you</b><span></span></summary><div class="set-in"><p>When your AI may send you a message outside this page.</p><div class="list" id="set-notify" role="radiogroup" aria-label="Messages to you"></div></div></details>
 <details id="s-who"><summary><b>Connected AIs</b><span></span></summary><div class="set-in"><div id="set-ais"></div><div class="row2"><button id="add-claude">Connect Claude</button><button id="add-gpt">Connect ChatGPT</button></div><div id="set-how" class="say" hidden><ol></ol><div class="row2 addr"><code id="set-url"></code><button id="set-copy">Copy</button></div></div></div></details>
+<details id="s-folk"><summary><b>People</b><span></span></summary><div class="set-in"><p id="folk-p">Somebody who reviews with you, with their own name and password. They see only the reviews about looks and design, and can ask for things. Big ideas come to you first. They never see your settings, your to-dos or questions about money and access.</p><div id="folk-l"></div><div class="say"><label for="folk-n">Their name</label><input id="folk-n" maxlength="40" autocomplete="off"><button id="folk-add">Make an invite link</button></div><div id="folk-k" class="say" hidden><p></p><div class="row2 addr"><code></code><button class="go">Copy</button></div></div><p class="err" id="folk-e" role="alert"></p></div></details>
 <button id="set-out">Log out</button></div></section>
 <div class="wide"><div class="side"><section id="ask" hidden><div class="head first"><h2>Needs your answer</h2></div><div class="list" id="qs"></div></section>
 <section id="empty" hidden><h2>All reviewed</h2><p>New pages show up here by themselves.</p></section>
@@ -164,6 +168,7 @@ article.open{height:var(--vh,auto);top:var(--vt,0)}html.typing #bar{display:none
 // questions/<id> (one-tap answers), subjects/<id> (the overview) and asks/<id> (what the owner tapped): see guide.txt
 // items/<id>: {title, question, url, thread, pic?, added, state: waiting|ready|sent|picked|done (ready = answered, in the mailbox, not sent), sentAt?, note?, result?, resultAt?}; how threads write it: guide.txt
 const $=s=>document.querySelector(s),W=$('#wait'),D=$('#done'),cards=new Map();
+const ME=document.body.dataset.me||'';let boss='',folk=[];
 let db=null,comments=null,items=[],subs=[],asks=[],qs=[],overs=[],lap=[],tds=[],lapKey='',all=false,open=null;
 const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const text=(e,x)=>{x=String(x??'');if(e.textContent!==x)e.textContent=x};
@@ -180,7 +185,7 @@ function card(it){
  const c={el:mk('article'),it},id=it.id;c.el.id='r-'+id;
  const top=mk('div','top'),pic=mk('div','pic'),img=mk('img'),mid=mk('div'),acts=mk('div','acts');
  c.img=img;img.alt='';pic.append(img);img.onerror=()=>logo(c);
- c.h=mk('h3');c.stop=mk('p','stop');c.q=mk('p','q');c.m=mk('p','meta');c.r=mk('p','reply');mid.append(c.stop,c.h,c.r,c.q,c.m);
+ c.h=mk('h3');c.stop=mk('p','stop');c.q=mk('p','q');c.m=mk('p','meta');c.r=mk('p','reply');c.v=mk('div');c.al=mk('div','also');c.al.hidden=true;mid.append(c.stop,c.h,c.r,c.q,c.v,c.m,c.al);
  c.b=mk('button','go','Open');c.b.id='open-'+id;c.b.onclick=()=>toggle(c);
  c.a=mk('a','full','New tab');c.a.target='_blank';c.a.rel='noopener';c.a.onclick=()=>c.el.classList.add('away');
  const quick=mk('button','quick','Put in mailbox');quick.onclick=()=>submit(c);c.quick=quick;
@@ -194,11 +199,21 @@ function card(it){
  c.el.onkeydown=e=>{if(e.key==='Escape'&&open===c){shut(c);c.b.focus({preventScroll:true})}};
  c.el.append(top,c.view,send);return c}
 const logo=c=>{if(c.img.className!=='logo'){c.img.className='logo';c.img.src=document.querySelector('header img').src}};
+// more people on one page: everybody's words carry their name. x.said: what the others said; x.boss: what the owner said, as another person sees it
+const words=(x,w)=>[w.answer!=='Your words'&&w.answer,w.note,picked({parts:x.parts,picks:w.picks})].filter(Boolean).join('. ')||'looked at it, no opinion';
+const voices=x=>[...(x.boss?[[boss,words(x,x.boss)]]:[]),...(Array.isArray(x.said)?x.said:[]).map(w=>[w.name,words(x,w)])];
+const says=x=>voices(x).map(([n,t])=>{const p=mk('p','says');p.append(mk('b','',n+': '),t);return p});
+const showSays=(c,x)=>{const k=JSON.stringify([x.said,x.boss,boss]);if(c.vk!==k){c.vk=k;c.v.replaceChildren(...says(x));c.v.hidden=!c.v.childElementCount}};
+const guests=()=>folk.filter(p=>p.state!=='off'),names=()=>joined(guests().map(p=>p.name));
+// on a review that is open to somebody else, the owner sees that and can keep it for themselves
+function also(c,x,col){const on=!ME&&x.creative===true&&guests().length>0;c.al.hidden=!on;if(!on)return;const k=names()+!!x.decides;if(c.ak===k)return;c.ak=k;const s=mk('select');s.setAttribute('aria-label','Who answers this');
+ for(const [v,t] of [['both',`${names()} may answer this too`],['me',`${names()} can say something, you decide`],['only','Only for you']]){const o=mk('option','',t);o.value=v;s.append(o)}s.value=x.decides?'me':'both';
+ s.onchange=async()=>{s.disabled=true;try{await db.doc(col+'/'+x.id).update(s.value==='only'?{creative:null,decides:null}:{decides:s.value==='me'?true:null})}catch{text(c.e,'Not saved. Try again.')}s.disabled=false;c.ak=''};c.al.replaceChildren(s)}
 // what came back on the owner's last words, above the new question
 const saidLast=l=>[l?.answer!=='Your words'&&l?.answer,l?.note].filter(Boolean).join('. ');
-const answered=(c,x)=>{const y=x.reply||'',l=saidLast(x.last),k=y+'|'+l;c.r.hidden=!y&&!l;if(c.rk!==k){c.rk=k;c.r.replaceChildren(...(l?[mk('span','','You said last time: "'+l+'"')]:[]),y)}};
+const answered=(c,x)=>{const y=x.reply||'',l=saidLast(x.last),o=(x.last?.others||x.last?.said||[]).filter(w=>w.note||w.answer).map(w=>`${w.name} said last time: "${saidLast(w)}"`),k=y+'|'+l+o;c.r.hidden=!y&&!l&&!o.length;if(c.rk!==k){c.rk=k;c.r.replaceChildren(...(l?[mk('span','','You said last time: "'+l+'"')]:[]),...o.map(t=>mk('span','',t)),y)}};
 const waits=(c,x)=>{c.stop.hidden=!x.stops;text(c.stop,x.stops?'Waiting for this: '+holds(x):'')};
-function fill(c){const it=c.it;text(c.h,it.title);text(c.q,it.question);waits(c,it);answered(c,it);text(c.m,(c.solo?c.solo+', ':'')+(it.again?c.solo?'new round, ':'New round, ':c.solo?'added ':'Added ')+ago(it.added));
+function fill(c){const it=c.it;showSays(c,it);also(c,it,'items');text(c.h,it.title);text(c.q,it.question);waits(c,it);answered(c,it);text(c.m,(c.solo?c.solo+', ':'')+(it.again?c.solo?'new round, ':'New round, ':c.solo?'added ':'Added ')+ago(it.added));
  const u=page(it.url),inside=parts(it).length||ours(it.url);c.a.hidden=!u||!parts(it).length&&!!ours(it.url);if(u)c.a.href=u;c.b.hidden=!inside;if(!inside&&!u)c.el.classList.add('away');c.a.classList.toggle('go',!inside);c.a.classList.toggle('tab',!!inside);text(c.a,inside?'New tab':'Open');if(open===c)refill(c);
  const p=asset(it.pic);if(p){if(c.src!==p){c.src=p;c.img.className='';c.img.src=p}}else logo(c);sayPut(c)}
 const others=on=>{document.documentElement.classList.toggle('lock',on);document.querySelector('header').inert=on;for(const e of W.children)e.inert=on&&!e.classList.contains('open');for(let n=W;n.tagName!=='MAIN';n=n.parentElement)for(const e of n.parentElement.children)if(e!==n)e.inert=on};
@@ -259,20 +274,21 @@ async function submit(c){
  try{clearTimeout(c.later);await ready('items',it,{note,...(c.picks?{picks:c.picks}:{})});c.picks=null;keep(it.id,'')}
  catch{c.busy=false;c.s.disabled=c.quick.disabled=false;c.el.classList.add('away');sayPut(c);text(c.e,'Not saved. Check your connection and tap again.');return}
  c.busy=false;if(open===c){await shut(c);draw();if(nx)setTimeout(()=>offer(nx),150)}}
-const reopen=async(it,b)=>{b.disabled=true;try{await db.doc('items/'+it.id).update({state:'waiting',added:new Date().toISOString(),again:false})}catch{b.disabled=false;$('#note').textContent='That did not work. Try again.'}};
-const status=it=>{const n=aiName(it.takenBy);return it.state==='ready'?'In your mailbox, not sent yet':it.back&&it.state!=='done'?'Taking it back':it.state==='done'?'Done':it.state==='picked'?(n||'Your AI')+' is working on it':'Sent'};
+const reopen=async(it,b)=>{b.disabled=true;try{await db.doc(path(it)).update({state:'waiting',added:new Date().toISOString(),again:false})}catch{b.disabled=false;$('#note').textContent='That did not work. Try again.'}};
+const status=it=>{const n=aiName(it.takenBy);if(ME&&it.state!=='ready'&&it.state!=='done'){if(it.also)return boss+' looks at it too';if(it.held)return `Waits for ${boss}. Until then this part stays as it is`}return it.state==='ready'?'In your mailbox, not sent yet':it.back&&it.state!=='done'?'Taking it back':it.state==='done'?'Done':it.state==='picked'?(n||'Your AI')+' is working on it':'Sent'};
 // one-tap questions. typed: a tap is not enough for that step, so there is no button, only where to answer
 const qcells=new Map(),here=page;
 function qcell(id){const c={el:mk('article','quest')};c.stop=mk('p','stop');c.h=mk('h3');c.d=mk('p');c.r=mk('p','reply');c.m=mk('p','meta');c.do=mk('div','do');c.e=mk('p','err');c.e.setAttribute('role','alert');
  c.t=mk('textarea');c.t.id='q-'+id;c.t.maxLength=8000;c.t.value=kept('q-'+id);c.only=mk('button','','Only my words');c.only.onclick=()=>answer(c,'');c.t.oninput=()=>{keep('q-'+id,c.t.value);c.only.hidden=!c.t.value.trim()};c.only.hidden=!c.t.value.trim();const l=mk('label','','Remark or question (optional, you don\'t have to pick an answer)');l.htmlFor=c.t.id;c.l=l;c.l0=l.textContent;c.box=mk('div');c.box.append(l,c.t);
- const ans=mk('div','ans');ans.append(c.box,c.do);c.el.append(c.stop,c.h,c.r,c.d,c.m,ans,c.e);return c}
+ const ans=mk('div','ans');ans.append(c.box,c.do);c.v=mk('div');c.al=mk('div','also');c.al.hidden=true;c.el.append(c.stop,c.h,c.r,c.d,c.v,c.m,c.al,ans,c.e);return c}
 async function answer(c,v){if(!db||c.busy)return;c.busy=true;const q=c.q,note=c.t.value.trim(),bs=c.do.querySelectorAll('button');bs.forEach(b=>b.disabled=true);text(c.e,'');
  try{await ready('questions',q,{answer:v||'Your words',note});keep('q-'+q.id,'')}
  catch{text(c.e,'Not saved. Check your connection and tap again.');bs.forEach(b=>b.disabled=false)}c.busy=false}
+const asker=q=>asks.find(a=>'asks/'+a.id===q.forAsk)?.person?.name||'';
 function questions(){const list=qs.filter(q=>up(q)&&q.question).sort((a,b)=>(b.stops===true)-(a.stops===true)||String(a.added).localeCompare(b.added)),Q=$('#qs');
  $('#ask').hidden=!list.length;for(const [id,c] of qcells)if(!list.some(q=>q.id===id)){c.el.remove();qcells.delete(id)}
- list.forEach((q,n)=>{let c=qcells.get(q.id);if(!c){c=qcell(q.id);qcells.set(q.id,c)}c.q=q;waits(c,q);text(c.h,q.question);text(c.d,q.detail||'');c.d.hidden=!q.detail;answered(c,q);
-  text(c.m,[subs.find(s=>s.id===q.subject)?.title,'asked '+ago(q.added)].filter(Boolean).join(', '));c.box.hidden=!!q.typed;
+ list.forEach((q,n)=>{let c=qcells.get(q.id);if(!c){c=qcell(q.id);qcells.set(q.id,c)}c.q=q;waits(c,q);text(c.h,q.question);text(c.d,q.detail||'');c.d.hidden=!q.detail;answered(c,q);showSays(c,q);also(c,q,'questions');
+  text(c.m,[subs.find(s=>s.id===q.subject)?.title,'asked '+ago(q.added)].filter(Boolean).join(', ')+(q.forAsk&&asker(q)?`. ${asker(q)} reads your answer. This part waits until you send it.`:''));c.box.hidden=!!q.typed;
   const free=Array.isArray(q.options)&&!q.options.length,o=(free?[]:q.options||['Yes','No']).slice(0,4).map(String),k=JSON.stringify([o,q.typed,q.link,q.where,q.neutral]);text(c.l,free?'Your answer':c.l0);text(c.only,free?'Put in mailbox':'Only my words');c.only.className=free?'go':'';
   if(c.k!==k){c.k=k;if(q.typed){const w=mk('p','','This one only counts if you type it in the chat'+(q.where?' "'+q.where+'"':'')+'. A tap here is not enough for this step.');c.do.replaceChildren(w);const u=here(q.link)||here(setup.project);if(u){const a=mk('a','full','Open the project');a.href=u;a.target='_blank';a.rel='noopener';c.do.append(a)}}
    else c.do.replaceChildren(...o.map((v,i)=>{const b=mk('button',i||q.neutral?'':'go',v);if(!i&&!q.neutral&&o.length>1&&o.join()!=='Yes,No')b.append(mk('span','sug','Suggested'));b.onclick=()=>answer(c,v);return b}),c.only)}
@@ -319,6 +335,7 @@ const away=id=>subs.some(s=>s.id===id&&s.archived),up=x=>x.state==='waiting'&&!a
 const answerAt=s=>Math.max(0,...[...items,...qs].filter(x=>['sent','picked','done'].includes(x.state)&&!x.back&&subOf(x)===s.id).map(x=>Date.parse(x.sentAt)||0));
 // live/<subject>: the last real sign of life, stamped by the site with the time and the AI that gave it: {state,at,who,on,until,doing}.
 // The page works out the rest from the clock, so an old sign turns into "quiet" by itself, also when nobody refreshes anything.
+const whoAnswered=s=>{const x=[...items,...qs].filter(x=>['sent','picked','done'].includes(x.state)&&!x.back&&subOf(x)===s.id).sort((a,b)=>Date.parse(b.sentAt)-Date.parse(a.sentAt))[0];return x?.decidedBy&&x.said?.length?x.said.at(-1).name+"'s":'Your'};
 const QUIET=40*6e4;let live={threads:{}};
 const clock=t=>{const d=new Date(t);return (Date.now()-d>72e6||d.toDateString()!==new Date().toDateString()?d.toLocaleDateString(LANG,{weekday:'short'})+' ':'')+d.toLocaleTimeString(LANG,{hour:'2-digit',minute:'2-digit'})};
 function life(s){
@@ -326,7 +343,7 @@ function life(s){
  if(!works){if(qs.some(mine)||items.some(mine))return {k:'you',t:'Waits for you, on this page'};
   if([...qs,...items].some(x=>x.state==='ready'&&subOf(x)===s.id))return {k:'you',t:'Your answer is in the mailbox, not sent yet'};
   if(tds.some(mine))return {k:'you',t:'Waits for you, see For you to do'};
-  if(said>(at||Date.parse(s.updated)||0))return {k:'got',t:'Your answer is in since '+clock(said)}}
+  if(said>(at||Date.parse(s.updated)||0))return {k:'got',t:whoAnswered(s)+' answer is in since '+clock(said)}}
  if(!l||isNaN(at))return {k:'quiet',t:'No sign of work yet'};
  if(long)return {k:'work',t:`${who?who+' is working':'Working'} until about ${clock(l.until)}${l.doing?': '+l.doing:''}`};
  if(works)return {k:'work',t:(who?who+' is working':'Working')+', seen '+ago(l.at)};
@@ -403,16 +420,16 @@ async function act(c){
  try{await ask('say',c.s,note);c.t.value='';c.t.style.height='';keep(c.key,'');mark(c);toggleMenu(c,false);c.b.focus({preventScroll:true})}catch{text(c.e,'Not saved. Check your connection and tap again.')}
  c.busy=false;c.send.disabled=false;text(c.send,'Put in mailbox')}
 function fillCell(c,s){c.s=s;c.el.className='sub '+kcls(s.type);kind(c.k0,s);text(c.h,s.title);text(c.p,s.now);c.p.hidden=!s.now;const said=answerAt(s),fresh=said>(Date.parse(s.updated)||0)&&s.group!=='done',w=fresh&&/\byou/i.test(s.waits||'')?'':String(s.waits||'').replace(/^waits for /i,'');
- text(c.w,[fresh&&`Your answer is in since ${clock(said)}. The text here is from before that.`,w&&'Waits for '+w].filter(Boolean).join(' '));c.w.hidden=!c.w.textContent;c.w.classList.toggle('ok',fresh&&!w);
+ const hold=qs.filter(q=>q.forAsk&&q.subject===s.id&&['waiting','ready'].includes(q.state)).map(asker)[0];text(c.w,[hold&&`On hold until you answer what ${hold} asked.`,fresh&&`${whoAnswered(s)} answer is in since ${clock(said)}. The text here is from before that.`,w&&'Waits for '+w].filter(Boolean).join(' '));c.w.hidden=!c.w.textContent;c.w.classList.toggle('ok',fresh&&!w);
  const li=life(s),on=s.group==='now'||['work','got'].includes(li.k)&&s.group!=='done';c.lf.hidden=!on;if(on){text(c.lf,li.t);c.lf.className='life '+li.k}
  text(c.n,s.next?'Next: '+s.next:'');c.n.hidden=!s.next;c.b.setAttribute('aria-label','Action for '+s.title);
  const list=[...new Set([...(Array.isArray(s.choices)?s.choices:[]).filter(v=>typeof v==='string'&&v.trim()&&!v.includes('\n')),...GROUPS[c.at||s.group][1]])];fillMenu(c,list,MORE.filter(v=>s.group!=='done'||!/^S(plit|top)/.test(v)));
  const L=s.latest||{},lu=here(L.url),lk=JSON.stringify(L);if(c.lk!==lk){c.lk=lk;c.new.hidden=!L.label;if(lu){const a=mk('a','',L.label);a.href=lu;a.target='_blank';a.rel='noopener';c.new.replaceChildren('Newest: ',a)}else c.new.replaceChildren('Newest: '+(L.label||''),...(L.path?[mk('code','',L.path)]:[]))}
  const near=nearLines(s),nk=near.map(e=>e.innerHTML).join();if(c.nk!==nk){c.nk=nk;c.near.replaceChildren(...near)}c.near.hidden=!near.length;
  const a=asks.filter(a=>a.subject===s.id&&!(a.state==='done'&&Date.now()-Date.parse(a.resultAt||a.sentAt)>432e5)).sort((x,y)=>String(y.sentAt||y.readyAt).localeCompare(x.sentAt||x.readyAt))[0];
- const open=qs.some(q=>subOf(q)===s.id&&q.state==='waiting');const ask=open&&life(s).k!=='you';c.st.hidden=!a&&!ask;if(ask){text(c.st,'Waits for your answer, at the top of this page');c.st.className='st'}else if(a){text(c.st,`You: "${a.note}" ${a.state==='done'?a.result||'Done':status(a)}`);c.st.className='st'+(a.state==='done'?' ok':'')}
+ const open=qs.some(q=>subOf(q)===s.id&&q.state==='waiting');const ask=open&&life(s).k!=='you';c.st.hidden=!a&&!ask;if(ask){text(c.st,'Waits for your answer, at the top of this page');c.st.className='st'}else if(a){text(c.st,`${a.person?.name||'You'}: "${a.note}" ${a.state==='done'?a.result||'Done':status(a)}`);c.st.className='st'+(a.state==='done'?' ok':'')}
  c.last=a;c.undo.hidden=open||!a||a.back||MOVE[a.action]&&a.state!=='ready'||!['ready','sent','picked'].includes(a.state);text(c.undo,a?.state==='ready'?'Take it out':'Take it back');const u=!open&&a?.state==='done'&&page(a.url);c.open.hidden=!u;if(u)c.open.href=u;
- flag(c,ask?'Waits for your answer':c.t.value.trim()?'You typed something, not in your mailbox yet':a?a.state==='done'?(aiName(a.takenBy||a.edited)||'Your AI')+' answered you':a.state==='ready'?'In your mailbox':'You sent something':'',a?.state==='done'&&!open)}
+ flag(c,ask?'Waits for your answer':c.t.value.trim()?'You typed something, not in your mailbox yet':a?a.state==='done'?(aiName(a.takenBy||a.edited)||'Your AI')+' answered '+(a.person?.name||'you'):a.state==='ready'?'In your mailbox':a.person?a.person.name+' asked something':'You sent something':'',a?.state==='done'&&!open)}
 // pairs/<id>: two pieces of work that get in each other's way. a and b are subject ids, or plain words for work that is not a subject
 const pairs=new Map(),nameOf=x=>subs.find(s=>s.id===x)?.title||String(x||''),typeOf=x=>{const t=subs.find(s=>s.id===x)?.type;return kcls(t)};
 const sides=o=>[nameOf(o.a),nameOf(o.b)];
@@ -451,7 +468,7 @@ function nearLines(s){const out=[];for(const o of overs){const mine=o.a===s.id?'
  else if(o.choice==='split')out.push(mk('p','',`Agreed next to ${other}: ${mine==='a'?o.splitA:o.splitB}`));
  else if(/-first$/.test(o.choice||''))out.push(mk('p','',o.choice[0]===mine?`Agreed: goes before ${other}`:`Agreed: waits for ${other}`))}return out}
 function plan(){
- const nq=questions(),nt=todos(),no=overlaps();queueList();archive();const ok=subs.filter(s=>!s.archived&&!hidden.has(s.type)&&GROUPS[s.group]&&s.title&&!(s.group==='done'&&Date.now()-Date.parse(s.updated)>1728e5));for(const s of ok)s.at=place(s);$('#plan').hidden=!planReady;kinds(ok);
+ const nq=questions(),nt=todos(),no=overlaps();queueList();archive();const ok=(ME?[]:subs).filter(s=>!s.archived&&!hidden.has(s.type)&&GROUPS[s.group]&&s.title&&!(s.group==='done'&&Date.now()-Date.parse(s.updated)>1728e5));for(const s of ok)s.at=place(s);$('#plan').hidden=!planReady||!!ME;kinds(ok);
  for(const [id,c] of cells)if(!ok.some(s=>s.id===id&&seen(s))){c.el.remove();cells.delete(id)}
  for(const g in GROUPS){const mine=ok.filter(s=>s.at===g&&seen(s)).sort((a,b)=>(a.order??99)-(b.order??99)||String(a.title).localeCompare(b.title));
   let col=document.getElementById('g-'+g);if(!mine.length){col?.remove();continue}
@@ -461,9 +478,11 @@ function plan(){
  text($('#fresh'),ais.map(a=>a.seen?`${a.name} was here ${ago(a.seen)}`:`${a.name} is connected, not used yet`).join(', '));
  const wait=items.filter(up).length,j=[['ask',nq,nq===1?'needs your answer':'need your answer'],['todo',nt,'for you to do'],['wait',wait,'to review'],...['now','quiet','built','could','next'].map((g,n)=>['g-'+g,ok.filter(s=>s.at===g&&seen(s)).length,['being worked on','quiet or waiting','finished, waiting for a next step','can start now','up next'][n]]),['close',no,'too close together']].filter(x=>x[1]);
  const k=JSON.stringify(j),J=$('#jump');if(J.dataset.k!==k){J.dataset.k=k;J.hidden=!j.length;J.replaceChildren(...j.map(([id,n,w])=>{const a=mk('a');a.href='#'+id;a.append(mk('b','',n),w);if(id.startsWith('g-'))a.className='work';return a}))}}
+// somebody else's words can be answered: the field for ideas then knows what it is about
+let ideaOn=null;const ideaAbout=x=>{ideaOn=x?.subject?{id:x.subject}:null;if(!x)return;const t=$('#idea-t'),a=`About "${titled(x)}": `;if(!t.value.includes(a))t.value=a+t.value;keep('idea',t.value);t.scrollIntoView({block:'center'});t.focus({preventScroll:true})};
 $('#idea-t').value=kept('idea');$('#idea-t').oninput=e=>keep('idea',e.target.value);
 $('#idea-s').onclick=async()=>{const t=$('#idea-t'),b=$('#idea-s'),v=t.value.trim();if(!v){t.focus();return}if(!db)return;b.disabled=true;text($('#idea-e'),'');
- try{await ask('idea',null,v);t.value='';keep('idea','')}catch{text($('#idea-e'),'Not saved. Check your connection and tap again.')}b.disabled=false};
+ try{await ask('idea',ideaOn,v);t.value='';keep('idea','');ideaAbout(null)}catch{text($('#idea-e'),'Not saved. Check your connection and tap again.')}b.disabled=false};
 // anything not carried out yet can be taken back; Claude checks how far it got and answers on the same line
 async function takeBack(it,b){if(!db||!it||b.disabled)return;b.disabled=true;try{await api('/api/send',{paths:[it.col+'/'+it.id],back:true});await pull()}catch{text($('#note'),'That did not work. Try again.')}b.disabled=false}
 // queue/<id>: something that can do one thing at a time (a test machine, a person, a printer): what it does now and what waits in line
@@ -474,15 +493,15 @@ $('#miss-b').onclick=()=>{const f=$('#miss');f.hidden=!f.hidden;$('#miss-b').set
 $('#miss-t').value=kept('miss');$('#miss-t').oninput=e=>keep('miss',e.target.value);
 $('#miss-s').onclick=async()=>{const t=$('#miss-t'),b=$('#miss-s'),v=t.value.trim();if(!v){t.focus();return}if(!db)return;b.disabled=true;text($('#miss-e'),'');
  try{await ask('missing',null,v);t.value='';keep('miss','');$('#miss-b').click()}catch{text($('#miss-e'),'Not saved. Check your connection and tap again.')}b.disabled=false};
-const titled=it=>it.a?nameOf(it.a)+' + '+nameOf(it.b):it.action?it.title||{queue:'Next in line',missing:'Something you missed here'}[it.action]||'New idea':it.col==='questions'?it.question:it.title||it.question;
+const titled=it=>it.a?nameOf(it.a)+' + '+nameOf(it.b):it.action?it.title||(it.person?it.person.name+' asks':'')||{queue:'Next in line',missing:'Something you missed here'}[it.action]||(ME?'Your idea':'New idea'):it.col==='questions'?it.question:it.title||it.question;
 // The mailbox: everything answered and not sent, by subject, and under it what Claude has now. One tap sends it all and wakes Claude once.
 // stops: true on a review or question means work stands still until it is sent; holds says in a few words which work.
 const every=()=>[...items,...asks,...qs,...overs,...tds],path=x=>(x.col||'items')+'/'+x.id,LATE=6e5;let sending=false,nudged=0,boxKey='',told=0;const tell=t=>{text($('#note'),t);clearTimeout(told);if(t)told=setTimeout(()=>text($('#note'),''),12000)};
 async function sendList(list,again){if(!db||sending||!list.length)return;sending=true;text($('#bar-e'),'');mailbox();
- try{const {woke}=await api('/api/send',again?{}:{paths:list.map(path)});if(again)nudged=Date.now();const slow=Object.keys(woke).filter(k=>woke[k]!=='ok').map(aiName);
+ try{const {woke}=await api('/api/send',again?{}:{paths:list.map(path)});if(again)nudged=Date.now();if(ME)return tell('Sent. The answer comes back on this page.');const slow=Object.keys(woke).filter(k=>woke[k]!=='ok').map(aiName);
   tell(!Object.keys(woke).length?'Saved. No AI is connected yet, see Settings.':slow.length?`Sent. ${joined(slow)} ${slow.length===1?'reads':'read'} it at the next check.`:'')}
  catch(e){text($('#bar-e'),e.status?e.message:'Not sent. Check your connection and tap again.')}
- sending=false;await pull().catch(()=>{});draw()}
+ finally{sending=false;await pull().catch(()=>{});draw()}}
 // out of the mailbox: the question waits again. To change it, the owner's words go back in their field and the page goes there
 async function takeOut(x,b,change){if(!db||sending||b.disabled)return;b.disabled=true;const id=x.id,words=change?x.note||'':'';
  const back=(key,t)=>{if(!words)return;const v=[t?t.value.trim():kept(key),words].filter(Boolean).join('\n');keep(key,v);if(t){t.value=v;t.dispatchEvent(new Event('input'))}};
@@ -497,13 +516,13 @@ function goTo(x){let t;if(x.action==='say'){const c=cells.get(x.subject);if(!c){
  if(t){t.scrollIntoView({block:'center'});t.focus({preventScroll:true})}}
 // one line for each press on Send, with everything that went along under it
 function sends(work){const by=new Map();for(const x of work)by.has(x.sentAt)?by.get(x.sentAt).push(x):by.set(x.sentAt,[x]);
- return [...by].flatMap(([at,xs])=>{const n=Math.max(xs[0].sentWith||0,xs.length),left=xs.length<n?`, ${n-xs.length} done already`:'';return [mk('p','batch',n>1?`Sent together ${ago(at)}: ${n} answers, one wake-up${left}`:'Sent '+ago(at)),...xs.map(row)]})}
+ return [...by].flatMap(([at,xs])=>{const n=Math.max(xs[0].sentWith||0,xs.length),left=xs.length<n?`, ${n-xs.length} done already`:'';const by1=!ME&&(xs[0].person?.name||xs[0].decidedBy&&xs[0].said?.at(-1)?.name)||'';return [mk('p','batch',by1?`${by1} sent ${n>1?n+' things ':''}${ago(at)}${left}`:n>1?`Sent together ${ago(at)}: ${n} answers${ME?'':', one wake-up'}${left}`:'Sent '+ago(at)),...xs.map(row)]})}
 const showBox=on=>{$('#bar-l').hidden=!on;$('#bar-b').setAttribute('aria-expanded',on)};
 const holds=x=>x.stops?String(x.holds||subs.find(s=>s.id===x.subject)?.title||titled(x)):'';
 const joined=a=>a.length<3?a.join(' and '):`${a[0]}, ${a[1]} and ${a.length-2} more`;
 function sentence(t){return t[0].toUpperCase()+t.slice(1)}
-function mailbox(){const age=x=>Date.now()-Date.parse(x.sentAt),list=every().filter(x=>x.state==='ready').sort((a,b)=>String(a.readyAt).localeCompare(b.readyAt)),work=every().filter(x=>x.state==='sent'||x.state==='picked').sort((a,b)=>String(b.sentAt).localeCompare(a.sentAt)),
-  late=list.length||Date.now()-nudged<LATE?[]:work.filter(x=>x.state==='sent'&&age(x)>LATE),n=list.length||late.length,B=$('#bar');
+function mailbox(){const age=x=>Date.now()-Date.parse(x.sentAt),list=every().filter(x=>x.state==='ready').sort((a,b)=>String(a.readyAt).localeCompare(b.readyAt)),work=every().filter(x=>(x.state==='sent'||x.state==='picked')&&(!ME||x.mine)).sort((a,b)=>String(b.sentAt).localeCompare(a.sentAt)),
+  late=ME||list.length||Date.now()-nudged<LATE?[]:work.filter(x=>x.state==='sent'&&age(x)>LATE),n=list.length||late.length,B=$('#bar');
  B.hidden=!list.length&&!work.length&&!$('#bar-e').textContent;document.body.classList.toggle('has-bar',!B.hidden);B.classList.toggle('has',!!n);
  const s=$('#bar-s'),wait=[...new Set(list.map(holds).filter(Boolean))];$('#bar-dot').hidden=!wait.length;
  text($('#bar-n'),[list.length&&list.length+' to send',work.length&&work.length+' sent, not finished'].filter(Boolean).join(', ')||'empty');
@@ -519,10 +538,12 @@ function mailbox(){const age=x=>Date.now()-Date.parse(x.sentAt),list=every().fil
   if(x.action!=='queue'&&!MOVE[x.action])btn('Change',b=>takeOut(x,b,true));btn('Remove',b=>takeOut(x,b,false));if(list.length>1)btn('Send this',()=>sendList([x]));r.append(t,bs);return r};
  L.replaceChildren(...[...groups].flatMap(([g,xs])=>[mk('h3','',g),...xs.map(mine)]),...(work.length?[mk('h3','','Sent, not finished yet'),...sends(work)]:[]));if(!L.childElementCount)showBox(false)}
 $('#bar-b').onclick=()=>showBox($('#bar-l').hidden);$('#bar').onkeydown=e=>{if(e.key==='Escape'){showBox(false);$('#bar-b').focus()}};
-function row(it){const r=mk('div','row');r.dataset.s=it.state;const l=mk('div'),h=mk('p');h.style.color='inherit';h.append(mk('b','',titled(it)+(it.answer&&!it.note&&!it.a&&!it.action?(it.question?' ':': ')+it.answer:'')),' ');h.append(mk('span','s',status(it)));l.append(h,mk('p','',[it.result,it.note&&!it.a&&'You: '+it.note,it.a?'You: '+chosen(it):picked(it)||it.note&&!it.action&&it.answer&&it.answer!=='Your words'&&'Tapped: '+it.answer,ago(it.resultAt||it.sentAt)].filter(Boolean).join(' · ')));
+function row(it){const r=mk('div','row');r.dataset.s=it.state;const l=mk('div'),h=mk('p');h.style.color='inherit';h.append(mk('b','',titled(it)+(it.answer&&!it.note&&!it.a&&!it.action?(it.question?' ':': ')+it.answer:'')),' ');h.append(mk('span','s',status(it)));l.append(h,...says(it),mk('p','',[it.result,it.note&&!it.a&&(it.person?.name||'You')+': '+it.note,it.a?'You: '+chosen(it):picked(it)||it.note&&!it.action&&it.answer&&it.answer!=='Your words'&&'Tapped: '+it.answer,ago(it.resultAt||it.sentAt)].filter(Boolean).join(' · ')));
  const b=mk('div','btns'),u=page(it.url);if(u){const a=mk('a','full','Look back');a.href=u;a.target='_blank';a.rel='noopener';b.append(a)}
- if(it.state!=='done'&&!it.action&&!it.answer&&!it.a){const x=mk('button','','Not finished yet');x.id='back-'+it.id;x.onclick=()=>reopen(it,x);b.append(x)}
- if(it.col&&!it.back&&!MOVE[it.action]&&['sent','picked'].includes(it.state)){const x=mk('button','','Take it back');x.onclick=()=>takeBack(it,x);b.append(x)}
+ if(ME&&it.boss&&it.state!=='ready'){const x=mk('button','','Say something about this');x.onclick=()=>ideaAbout(it);b.append(x)}
+ if(!ME&&it.decidedBy){const x=mk('button','','I see it differently');x.onclick=()=>reopen(it,x);b.append(x)}
+ else if(!ME&&it.state!=='done'&&!it.action&&!it.answer&&!it.a){const x=mk('button','','Not finished yet');x.id='back-'+it.id;x.onclick=()=>reopen(it,x);b.append(x)}
+ if(it.col&&!it.back&&!MOVE[it.action]&&(ME?it.canBack:['sent','picked'].includes(it.state)&&!it.decidedBy)){const x=mk('button','','Take it back');x.onclick=()=>takeBack(it,x);b.append(x)}
  r.append(l,b);return r}
 let last='',planReady=false;
 // the waiting reviews by subject: in the order of the subjects, inside one by its own `order`. More than one = a heading, the first two and a button for the rest
@@ -552,7 +573,7 @@ function draw(){
  if(open)wait.forEach(it=>{const e=cards.get(it.id).el;if(!e.isConnected)W.append(e)});
  else arrange(groups);
  const todo=wait.length+qs.filter(up).length+tds.filter(up).length;text($('#count'),todo?todo+(todo===1?' thing waits for you':' things wait for you'):'Nothing waits for you');
- $('#rev').hidden=!wait.length;$('#empty').hidden=wait.length+qs.filter(up).length>0;$('#sent').hidden=!sent.length;text($('#empty p'),every().some(x=>x.state==='ready')?'Your answers are in the mailbox below. Send them when you want.':ais.length?'New pages show up here by themselves.':'Next: let Claude or ChatGPT in. See Settings, Connected AIs.');
+ $('#rev').hidden=!wait.length;$('#empty').hidden=wait.length+qs.filter(up).length>0;$('#sent').hidden=!sent.length;text($('#empty p'),every().some(x=>x.state==='ready')?'Your answers are in the mailbox below. Send them when you want.':ME||ais.length?'New pages show up here by themselves.':'Next: let Claude or ChatGPT in. See Settings, Connected AIs.');
  const show=all?sent:sent.slice(0,3),k=JSON.stringify([show,Math.floor(Date.now()/6e4)]);if(k!==last){last=k;D.replaceChildren(...show.map(row))}
  $('#more').hidden=all||sent.length<=3;plan();mics();mailbox()}
 $('#more').onclick=()=>{all=true;draw()};
@@ -619,7 +640,7 @@ let tellAi=false,firstTime=false,backTo=null;
 async function put(data){text($('#set-e'),'');try{const st=['ready','sent','picked'].includes(setup.state)?{}:{state:'done'},d={...data,...st,at:new Date().toISOString()};await db.doc('setup/page')[Object.keys(setup).length?'update':'set'](Object.keys(setup).length?d:{kinds:[],...d})}catch{text($('#set-e'),'Not saved. Check your connection and tap again.')}}
 const rows4=(box,list,now,pick)=>$(box).replaceChildren(...list.map(([v,t,x])=>{const b=mk('button','way');b.setAttribute('role','radio');b.setAttribute('aria-checked',v===now);b.dataset.k=box+v;b.append(mk('b','',t),...(x?[mk('span','',x)]:[]));b.onclick=()=>pick(v);return b}));
 function settings(){if($('#setup').hidden)return;const L=all_looks(),l=lookNow(),ks=Array.isArray(setup.kinds)?setup.kinds.filter(k=>k?.id&&k.name):[],on=ks.filter(k=>k.on!==false).length,c=setup.checks||'few',n=setup.notify||'stuck',at=document.activeElement,mark=at?.dataset?.k;
- const val=(id,t)=>text($(id+' summary span'),t);val('#s-look',L[l][0]);val('#s-kinds',!ks.length?'Everything':on===ks.length?'All '+on:on+' of '+ks.length);val('#s-checks',CHECKS.find(x=>x[0]===c)?.[1]||'');val('#s-notify',NOTIFY.find(x=>x[0]===n)?.[1]||'');val('#s-who',ais.length?joined(ais.map(a=>a.name)):'Nobody yet');
+ const val=(id,t)=>text($(id+' summary span'),t);val('#s-look',L[l][0]);val('#s-kinds',!ks.length?'Everything':on===ks.length?'All '+on:on+' of '+ks.length);val('#s-checks',CHECKS.find(x=>x[0]===c)?.[1]||'');val('#s-notify',NOTIFY.find(x=>x[0]===n)?.[1]||'');val('#s-who',ais.length?joined(ais.map(a=>a.name)):'Nobody yet');val('#s-folk',folk.length?joined(folk.map(p=>p.name)):'Only you');
  $('#set-look').replaceChildren(...Object.entries(L).map(([k,x])=>{const b=mk('button');paint(b,{bg:'#f1f4f8',panel:'#fff',line:'#cbd4e1',text:'#1b2533',accent:'#2350c8',head:'#fff',onhead:'#1b2533',round:'14px',hw:700,fh:'"Figtree",sans-serif',fb:'"Figtree",sans-serif',...varsOf(k)});font(x[1]);b.append(mk('i','',x[0]),mk('span','','A button'));b.setAttribute('role','radio');b.setAttribute('aria-label',x[0]);b.setAttribute('aria-checked',k===l);b.dataset.k='l-'+k;b.onclick=()=>put({look:k});return b}));
  $('#set-kinds').replaceChildren(...ks.map(k=>{const b=mk('button','kindrow',k.name);b.setAttribute('role','switch');b.setAttribute('aria-checked',k.on!==false);b.dataset.k='k-'+k.id;b.onclick=()=>put({kinds:ks.map(x=>x.id===k.id?{...x,on:x.on===false}:x)});return b}));
  rows4('#set-checks',CHECKS.filter(x=>x[0]!=='hour'||c==='hour'),c,v=>{tellAi=true;put({checks:v})});rows4('#set-notify',NOTIFY,n,v=>{tellAi=true;put({notify:v})});if(mark)$('#setup [data-k="'+CSS.escape(mark)+'"]')?.focus()}
@@ -640,7 +661,7 @@ try{const s=JSON.parse(localStorage.getItem('setup')||'null');s?applySetup(s):dr
 // the site's own storage, in the shape the rest of this page uses: read everything that changed every few seconds, write only the fields that change
 const subsOn={},docsOn={},cache={};let atSeq=-1,pulling=null;
 const shot=c=>({docs:Object.entries(cache[c]||{}).map(([id,d])=>({id,data:()=>d}))}),fire=c=>{for(const p in docsOn)if(p.startsWith(c+'/')){const d=cache[c]?.[p.split('/')[1]];docsOn[p]({exists:!!d,data:()=>d})}subsOn[c]?.(shot(c))};
-const pull=()=>pulling||=(async()=>{const d=await api('/api/state?since='+atSeq);if($('#note').textContent.startsWith('No connection'))text($('#note'),'');const n=JSON.stringify(d.ais)!==JSON.stringify(ais);ais=d.ais;if(d.cols){atSeq=d.seq;for(const c in d.cols)cache[c]=Object.fromEntries(d.cols[c].map(x=>[x.id,x.data]));for(const c of ['setup','live',...Object.keys(d.cols).filter(c=>!['setup','live','items'].includes(c)),'items'])fire(c)}else if(n)draw();if(n){people();settings()}})().finally(()=>{pulling=null});
+const pull=()=>pulling||=(async()=>{const d=await api('/api/state?since='+atSeq);if(d.me&&!boss){boss=d.me.boss;welcome(d.me)}if($('#note').textContent.startsWith('No connection'))text($('#note'),'');const n=JSON.stringify([d.ais,d.people||[]])!==JSON.stringify([ais,folk]);ais=d.ais;folk=d.people||[];if(d.cols){atSeq=d.seq;for(const c in d.cols)cache[c]=Object.fromEntries(d.cols[c].map(x=>[x.id,x.data]));for(const c of ['setup','live',...Object.keys(d.cols).filter(c=>!['setup','live','items'].includes(c)),'items'])fire(c)}else if(n)draw();if(n){people();folks();settings()}})().finally(()=>{pulling=null});
 // a write that lands while a read is under way needs one more read, or the page would show the old state for a moment
 const write=async(op,path,data)=>{await api('/api/write',{ops:[{op,path,data}]});if(pulling)await pulling.catch(()=>{});await pull()};
 const store={collection:c=>({onSnapshot:f=>{subsOn[c]=f;if(cache[c])f(shot(c))}}),doc:p=>({update:d=>write('update',p,d),set:d=>write('set',p,d),delete:()=>write('delete',p),onSnapshot:f=>{docsOn[p]=f}})};
@@ -654,12 +675,22 @@ function people(){const L=$('#set-ais');if(L.contains(document.activeElement)||L
  s.onclick=async()=>{if(u.value&&!k.value){text(e,'Paste the token first.');return}s.disabled=true;text(e,'');try{const {how}=await api('/api/ais',{id:a.id,wake:{url:u.value,token:k.value}});text(e,!u.value?'Off.':how==='ok'?'It works.':'Saved, but the test did not get through. Check the address and the token.');k.value='';if(how!=='ok')u.parentElement.hidden=false}catch(y){text(e,y.message)}s.disabled=false};
  let sure=false;x.onclick=async()=>{if(!sure){sure=true;text(x,'Tap again to disconnect');setTimeout(()=>{sure=false;text(x,'Disconnect')},5000);return}try{await api('/api/ais',{id:a.id,remove:true});x.blur();await pull()}catch(y){text(e,y.message)}};const y=mk('button','','Copy a key'),g=mk('p','');g.hidden=true;y.title='For scripts and cloud projects that open this page without a login';y.onclick=async()=>{y.disabled=true;try{const {key}=await api('/api/ais',{id:a.id,key:true});g.hidden=false;try{await navigator.clipboard.writeText(key);text(g,'The key is copied. Paste it in the secret store now, it is not shown again. Never in a chat.')}catch{text(g,'Copy this now, it is not shown again: '+key)}}catch(z){text(e,z.message)}y.disabled=false};
  if(wakeUrl&&a.id==='claude'){f.hidden=false;u.value=wakeUrl}else{const w0=setup.wake?.[a.id];if(!a.wake&&typeof w0==='string'&&ROUTINE.test(w0))u.value=w0}if(u.value){u.parentElement.hidden=true;text(how2,'Paste only the token of your scheduled task. The address is known already.')}b.append(w,y,x);x0.append(t,b,f,g,e);return x0}))}
+// the people who review along. Their link is shown once; nobody but they ever knows the password
+const STATE={invited:'Has a link, not opened yet',on:'',off:'Switched off'};
+function newLink(name,link){const k=$('#folk-k');k.hidden=false;text(k.querySelector('p'),`Send this link to ${name}. It works once, for three days, and ${name} picks a password there. It is not shown again.`);text(k.querySelector('code'),link);const b=k.querySelector('button');text(b,'Copy');b.onclick=async()=>{try{await navigator.clipboard.writeText(link);text(b,'Copied')}catch{getSelection().selectAllChildren(k.querySelector('code'))}};k.scrollIntoView({block:'nearest'})}
+function folks(){const L=$('#folk-l');if(ME||L.contains(document.activeElement))return;L.replaceChildren(...folk.map(p=>{const x=mk('div','person'),b=mk('div','row2'),go=async(what,sure,btn)=>{if(sure&&btn.dataset.sure!=='1'){const t=btn.textContent;btn.dataset.sure='1';text(btn,sure);setTimeout(()=>{btn.dataset.sure='';text(btn,t)},5000);return}text($('#folk-e'),'');btn.disabled=true;try{const {link}=await api('/api/people',{id:p.id,do:what});if(link)newLink(p.name,link);else $('#folk-k').hidden=true;btn.blur();await pull()}catch(e){text($('#folk-e'),e.message)}btn.disabled=false},
+  add=(t,what,sure)=>{const y=mk('button','',t);y.onclick=()=>go(what,sure,y);b.append(y)};
+  x.append(mk('b','',p.name),mk('p','',STATE[p.state]||(p.seen?'Was here '+ago(p.seen):'Has a password, not here yet')));
+  if(p.state==='invited')add('New link','link');if(p.state==='on'){add('Reset password','link','Tap again: the old password stops');add('Log out everywhere','out')}add(p.state==='off'?'Switch on':'Switch off',p.state==='off'?'on':'off');if(p.state==='off')add('Remove','remove','Tap again to remove');x.append(b);return x}))}
+$('#folk-add').onclick=async()=>{const i=$('#folk-n'),b=$('#folk-add'),name=i.value.trim();if(!name){i.focus();return}b.disabled=true;text($('#folk-e'),'');try{const {link}=await api('/api/people',{add:name});i.value='';newLink(name,link);await pull()}catch(e){text($('#folk-e'),e.message)}b.disabled=false};
+// somebody else's page: the same reviews, without what belongs to the owner
+function welcome(me){text($('#set-b'),'Log out');$('#set-b').hidden=false;$('#set-b').onclick=()=>$('#set-out').click();text($('#idea label'),'Want something made or changed?');$('#idea-t').placeholder='What you want, and why it makes it better';const p=mk('p','s',`Small things are made right away. Big or new directions go to ${me.boss} first.`);p.style.gridColumn='1/-1';$('#idea').append(p);text($('#sent h2'),'Decided and made')}
 text($('#set-url'),location.origin+'/mcp');$('#set-copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+'/mcp');text($('#set-copy'),'Copied')}catch{getSelection().selectAllChildren($('#set-url'))}setTimeout(()=>text($('#set-copy'),'Copy'),3000)};
 // the keyboard of a phone: the open review gets the part of the screen that is left, with the field in the middle of it
 {const v=window.visualViewport,R=document.documentElement,touch=matchMedia('(pointer:coarse)'),field=()=>{const a=document.activeElement;return a?.matches?.('textarea,input:not([type=checkbox]),iframe')?a:null};let most=innerHeight,wide=innerWidth;
 const fit=()=>{const h=v?v.height*(v.scale||1):innerHeight;if(v&&v.scale>1.05)return;if(innerWidth!==wide){wide=innerWidth;most=0}most=Math.max(most,innerHeight);const up=touch.matches&&!!field()&&h<most*.8;R.classList.toggle('typing',up);if(up&&v&&innerHeight-v.height>60){R.style.setProperty('--vh',v.height+'px');R.style.setProperty('--vt',v.offsetTop+'px')}else{R.style.removeProperty('--vh');R.style.removeProperty('--vt')}const a=up&&field();if(a&&a.tagName!=='IFRAME')a.scrollIntoView({block:'center'})};
 v?.addEventListener('resize',fit);addEventListener('resize',fit);addEventListener('focusin',()=>setTimeout(fit,350));addEventListener('focusout',()=>setTimeout(fit,50));}
-$('#set-out').onclick=async()=>{await fetch('/logout',{method:'POST'}).catch(()=>{});location.reload()};people();
+$('#set-out').onclick=async()=>{try{for(const k of Object.keys(localStorage))if(ME)localStorage.removeItem(k)}catch{}await fetch('/logout',{method:'POST'}).catch(()=>{});location.reload()};people();
 
 (async()=>{
  const slow=setTimeout(()=>text($('#note'),'Still loading your list.'),10000);

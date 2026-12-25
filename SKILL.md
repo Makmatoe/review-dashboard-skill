@@ -100,6 +100,11 @@ Never answer for the user, never the same push twice, leave the archive alone, l
 - A button for something public, paid or permanent. Those stay a question with the consequence in it.
 - The page looked fine but a change broke the phone. After changing the page: run `node tests/api.mjs` (in `tests/` next to `app/`; it uses a throwaway database), then claim, setup, answer, Send and a new round, at 390 and 1400 px wide.
 
+## A second person
+The user can let somebody else in under Settings > People: a name, one invite link, a password only that person knows. The user resets it, switches it off or logs it out there. Never make that account yourself.
+They see only what is marked `creative: true`, so go through the page once when the first person comes and mark only what is wholly about taste. In doubt: leave it closed. Their answer and their ideas carry their name and a rule. Keep both when you pass them on.
+Small, clear ideas: make them. Big ones or a new direction: one question for the user with `forAsk`, and that part waits. Nothing is ever published, paid or deleted on their word. Write for the user where the line lies for their project, in one short file they can read.
+
 ## Finish
 Setting up is done when: the user logged in; setup was used or skipped; each AI made one real write; one Send reached each AI, and you know in how many seconds or at which check; the notes outside the skill hold the
 address, the way of waking and who checks. The user is away while you build? Then hand over: what is on the page, the few steps left for them in order, what does not work until then. Say what you could not test.
