@@ -68,6 +68,9 @@ items/<name>       something to look at or listen to
           [{id, title, text, image | video | audio, poster, alt, options, remark: false}]   options default to Yes, Change it, No; [] = no buttons
           poster = the first picture of a film, "/file/<name>.jpg". Always add one: a phone shows it before anything is loaded
           pickOne: true on the item = one winner. Comes back as picks {"<part id>": {pick, note}, "one": {pick: "<part id>"}}
+  parked  "Comes back after your test of the new shop."   one plain sentence: it can't be judged yet, or a choice comes first. It leaves the list, for the second person too,
+          and stands under "On hold" with this sentence. Set it to null as soon as the reason is gone, with texts that are true again. The user can take it back at any time.
+          Overtaken for good is something else: state "done" with a `result` that says so. Never park what the user already filled in. Questions can be parked too.
   url     "/file/<name>.html" (your own page, added with add_file) or a https link, which opens in a new tab.
           Your own page: relative links to files next to it. It has no login. It talks to the review page with
           parent.postMessage({review: "ready"}, "*")                       you get {review: "saved", picks, last} back

@@ -94,6 +94,7 @@ export function createApp(host) {
       if (!cur && (col === 'asks' || col === 'setup' && op.path !== 'setup/page')) no(403, `${op.path}: only the user makes these.`);
       if (data.creative && !['items', 'questions'].includes(col)) no(400, `${op.path}: only items and questions can be creative.`);
       if (data.forAsk && !(col === 'questions' && doc(/^asks\/[a-z0-9-]+$/.test(data.forAsk) ? data.forAsk : 'asks/-')?.person)) no(400, `${op.path}: forAsk is asks/<id> of something a second person asked for, on a question.`);
+      if (data.parked != null && (!['items', 'questions'].includes(col) || typeof data.parked !== 'string' || !data.parked.trim() || data.parked.length > 200)) no(400, `${op.path}: parked is one plain sentence on a review or a question, at most 200 characters: why it waits and until when.`);
       let next = merge(cur || {}, data); if (next.forAsk && next.creative) no(400, `${op.path}: only the user answers this one, so it can't be creative.`); if (next.creative && next.typed) no(400, `${op.path}: what the user must type somewhere is never creative.`);
       if (ANSWERED.includes(col) || col === 'asks' || col === 'setup') {
         if (cur?.state === 'ready') clash('the user answered this and it is still in the mailbox, not sent. Leave it alone until it is sent.');
@@ -109,7 +110,7 @@ export function createApp(host) {
             if (cur) { const { note, answer, picks, choice, said } = cur; sql('DELETE FROM views WHERE path=?', op.path); next = { ...next, again: true, last: note || answer || picks || choice || said ? { note, answer, picks, choice, said, at: cur.sentAt } : cur.last }; for (const k of [...CHECK, 'said', 'decides', 'note', 'answer', 'picks', 'choice', 'sentAt', 'readyAt', 'sentWith', 'was', 'back', 'takenBy', 'takenAt', 'resultAt']) delete next[k]; if (!('result' in data)) delete next.result; } }
           if (next.parts && (!Array.isArray(next.parts) || next.parts.some(p => !p?.id))) no(400, `${op.path}: parts is a list, and every part has an id.`);
         }
-        if (next.state === 'done') delete next.back;
+        if (next.state === 'done') { delete next.back; delete next.parked; }
       }
       if (col === 'subjects') {
         if (!String(next.title || '').trim()) no(400, `${op.path}: a subject needs a title, in the user's words.`);
@@ -150,14 +151,14 @@ export function createApp(host) {
     if (what.includes('/')) { goodPath(what); const d = doc(what); return d ? context(d) : no(404, what + ' does not exist.'); }
     const setup = doc('setup/page') || {}, me = { you: ai, now: iso(), others: Object.entries(ais()).filter(([k]) => k !== ai).map(([id, a]) => ({ id, name: a.name, lastHere: a.seen })) };
     if (what === 'inbox') return { ...me, settings: { name: setup.name, checks: setup.checks || 'few', notify: setup.notify || 'stuck', lang: setup.lang || 'en', kinds: setup.kinds, look: setup.look, lead: setup.lead, people: Object.values(people()).filter(p => p.state !== 'off').map(p => p.name), state: setup.state || 'not made yet' }, checksFirst: checking(), sent: inbox(ai).map(context), toCheck: [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'check' && mine(d, ai)).map(context), onHold: onHold(), notFinished: [...ANSWERED, 'asks', 'setup'].flatMap(list).filter(d => d.state === 'picked' && d.takenBy === ai).map(context), takenByOthers: [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'picked' && d.takenBy !== ai).map(d => ({ path: d.path, by: ais()[d.takenBy]?.name, at: d.takenAt })), inMailboxNotSent: [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'ready').length };
-    if (what === 'overview') return { ...me, settings: setup, subjects: list('subjects').map(short), live: list('live'), queue: list('queue'), waiting: ANSWERED.flatMap(list).filter(d => ['waiting', 'check', 'sent', 'picked'].includes(d.state)).map(d => ({ path: d.path, version: d.version, state: d.state, title: d.title || d.question || `${d.a} + ${d.b}`, subject: d.subject, madeBy: d.madeBy, by: d.by, added: d.added, stops: d.stops })) };
+    if (what === 'overview') return { ...me, settings: setup, subjects: list('subjects').map(short), live: list('live'), queue: list('queue'), waiting: ANSWERED.flatMap(list).filter(d => ['waiting', 'check', 'sent', 'picked'].includes(d.state)).map(d => ({ path: d.path, version: d.version, state: d.state, title: d.title || d.question || `${d.a} + ${d.b}`, subject: d.subject, madeBy: d.madeBy, by: d.by, added: d.added, stops: d.stops, parked: d.parked })) };
     if (COLS.includes(what)) return { ...me, docs: list(what).map(short).slice(-200) };
     no(400, `what is "inbox", "overview", a collection (${COLS.join(', ')}) or a path such as items/first-look.`);
   }
 
   // --- the second person: what they see, what they may open, and their own answers. Everything that is not named here stays closed
   const ours = u => { try { const x = new URL(u, 'https://own.invalid'); return x.origin === 'https://own.invalid' && x.pathname.startsWith('/file/') || base && x.origin === base && x.pathname.startsWith('/file/') ? decodeURIComponent(x.pathname.slice(6)) : ''; } catch { return ''; } };
-  const shown = d => d?.creative === true && !d.typed && /^(items|questions)\//.test(d.path) && !(d.subject && doc('subjects/' + d.subject)?.archived);
+  const shown = d => d?.creative === true && !d.typed && !(d.parked && d.state === 'waiting') && /^(items|questions)\//.test(d.path) && !(d.subject && doc('subjects/' + d.subject)?.archived);
   const some = (o, keys) => Object.fromEntries(keys.filter(k => o?.[k] !== undefined).map(k => [k, o[k]]));
   const mediaOf = d => [d.pic, d.url, ...(Array.isArray(d.parts) ? d.parts : []).flatMap(p => [p?.image, p?.video, p?.audio, p?.poster])].map(ours).filter(Boolean);
   let shelf = { seq: -1 }; // which files go with what is shown; worked out again when anything changed

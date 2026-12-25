@@ -52,7 +52,7 @@ textarea{display:block;width:100%;height:46px;min-height:46px;max-height:30vh;re
 .row b{font-weight:600}.row p{color:var(--soft);font-size:16px}.row .s{color:var(--hot)}.row[data-s=done] .s{color:var(--ok)}
 .row .btns{display:flex;gap:8px;flex-wrap:wrap}.row .full,.row button{min-height:44px;font-size:15px;padding:8px 14px}
 #more{margin-top:12px}
-#arch{margin-top:30px}#arch-b{margin:0}#arch-in>p{color:var(--soft);font-size:15px;margin:8px 0 10px}#arch-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:9px;align-items:start}#arch-l .sub{margin:0}.pages{display:grid;gap:8px;margin-top:9px}.pages a{color:var(--text)}.pages p{margin:0;font-size:15px}.pages span{display:block;color:var(--soft);white-space:pre-line;overflow-wrap:anywhere}.sub .wt.ok,.life.got{color:var(--ok)}
+#arch,#park{margin-top:30px}#park+#arch{margin-top:12px}#arch-b,#park-b{margin:0}#arch-in>p,#park-in>p{color:var(--soft);font-size:15px;margin:8px 0 10px}#arch-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:9px;align-items:start}#arch-l .sub{margin:0}.pages{display:grid;gap:8px;margin-top:9px}.pages a{color:var(--text)}.pages p{margin:0;font-size:15px}.pages span{display:block;color:var(--soft);white-space:pre-line;overflow-wrap:anywhere}.sub .wt.ok,.life.got{color:var(--ok)}
 .quest{border-color:var(--hot);padding:16px;display:grid;gap:10px}
 .quest h3{font:600 21px/1.25 var(--fb);text-wrap:pretty}.quest p{max-width:70ch}.quest .meta{margin:0}
 .stop{color:var(--hot);font-weight:600}.reply{margin-top:6px;font-size:15px;line-height:1.35;padding:9px 12px;border-radius:10px;background:var(--shade);white-space:pre-line}.quest .reply{margin:0;font-size:16px}.reply span{color:var(--soft);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.quest .do{margin:0}.quest .do [hidden]{display:none}.quest .do button{font-size:17px;min-height:48px;padding:9px 20px}
@@ -107,7 +107,7 @@ section{scroll-margin-top:12px}
 #bar .line{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}#bar-w{flex:1;font-size:15px;line-height:1.3;color:var(--soft)}#bar-w.now{color:var(--hot)}#bar .act{margin:0}#bar .act b{font-weight:600}#bar-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--hot);margin-right:8px}
 #bar-l{max-height:min(62vh,560px);overflow:auto;margin-bottom:10px;overscroll-behavior:contain;gap:8px}#bar-l h3{font-size:18px}#bar-l h3:not(:first-child){margin-top:8px}#bar-l .batch{color:var(--hot);font-size:16px}#bar .err{margin-bottom:8px}#bar-l .row{padding:9px 13px}
 @media(max-width:560px){#bar-w:empty{display:none}#bar-w{order:-1;flex:1 0 100%}#bar-s{flex:1}#bar .act{padding-inline:11px}}
-.plain{margin-left:8px}.plain::after{display:none}.s0{display:block;margin-top:3px;font-size:14px;font-weight:500;color:var(--soft)}#arch-l .plain{margin-left:0}
+.plain{margin-left:8px}.plain::after{display:none}.s0{display:block;margin-top:3px;font-size:14px;font-weight:500;color:var(--soft)}#arch-l .plain,#park-l .plain{margin-left:0}
 .side{display:grid;gap:26px;align-content:start}.side .head{margin:0 0 10px}#qs,#tds{margin:0}.runs{margin-top:34px}#new{margin-top:16px}#plan .head{margin-top:0}#idea{margin:0}
 #setup{position:fixed;inset:0;z-index:30;overflow:auto;overscroll-behavior:contain;background:var(--bg) var(--tbg,none);padding:0 max(2.5vw,14px) 60px}#setup[hidden]{display:none}#setup>div{max-width:680px;margin:auto}
 #set-top{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:14px;justify-content:space-between;padding:14px 0;margin-bottom:6px!important;background:var(--bg) var(--tbg,none)}#set-p{color:var(--soft);margin-bottom:14px}#set-p:empty{display:none}
@@ -124,7 +124,7 @@ section{scroll-margin-top:12px}
 .kindrow.sw::after{content:'Off'}.kindrow.sw[aria-checked=true]::after{content:'On'}
 #chk .list{gap:8px}#chk .row{display:block;padding:11px 13px 3px}#chk .row.off :is(img,h3,p:not(.hint)){opacity:.5}#chk .row:has(.hint:not([hidden]),div:not([hidden])>textarea){padding-bottom:12px}#chk-m{margin-top:8px}.in2{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start}.in2 img{width:76px;height:52px;object-fit:cover;border-radius:8px;background:var(--deep)}.in2 h3{font:600 17px/1.25 var(--fb);margin:0}.in2 p{font-size:16px;line-height:1.35;margin-top:2px}.in2 p b{font-weight:600}.in2 .tipline{font-size:15px;color:var(--soft)}.in2 .look{color:var(--hot)}#chk .do{margin:0 0 0 -9px;gap:2px}#chk .do button{min-height:44px;font-size:15px;padding:6px 9px;background:none;border-color:transparent;color:var(--accent)}#chk .hint{font-size:15px;color:var(--hot);margin-top:6px}#chk-s{width:100%;margin-top:10px}#chk .voice{margin-top:4px}
 .also{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px;font-size:15px;color:var(--soft)}.also select{font:400 15px/1.3 var(--fb);min-height:36px;max-width:100%;padding:0;border:0;background:none;color:var(--soft)}.also option{color:var(--text);background:var(--field)}.says{margin:6px 0;padding:8px 12px;border-left:3px solid var(--accent);background:var(--deep);border-radius:6px;white-space:pre-line}.says b{font-weight:600}
-body[data-me] :is(#setup,#plan,#todo,#arch,#miss-b,#miss){display:none!important}
+body[data-me] :is(#setup,#plan,#todo,#arch,#park,#miss-b,#miss){display:none!important}
 
 /* wide window: what needs the owner on the left, what runs on the right */
 @media(min-width:1000px){.in{max-width:1800px;padding-inline:max(2vw,16px)}header{padding-block:9px}header img{width:36px;height:36px}header .in>div{display:flex;align-items:baseline;gap:16px}h1{font-size:30px}#count{margin:0}header nav.in{display:none}main{padding-block:16px 50px}
@@ -163,6 +163,7 @@ article.open{height:var(--vh,auto);top:var(--vt,0)}html.typing #bar{display:none
 </section>
 <section id="new"><div id="idea"><div><label for="idea-t">Something new you want?</label><textarea id="idea-t" maxlength="8000" placeholder="Type your idea"></textarea></div><button class="go" id="idea-s">Put in mailbox</button><p class="err" id="idea-e" role="alert"></p></div><button id="miss-b" aria-expanded="false" aria-controls="miss">Something you can't do here? Tell me</button><div id="miss" class="say" hidden><label for="miss-t">What do you miss on this page?</label><textarea id="miss-t" maxlength="8000"></textarea><button class="go" id="miss-s">Put in mailbox</button><p class="err" id="miss-e" role="alert"></p></div></section></div></div>
 <section id="sent" hidden><h2>Done for you</h2><div class="list" id="done"></div><button id="more" hidden>Show older ones</button></section>
+<section id="park" hidden><button id="park-b" class="act" aria-expanded="false" aria-controls="park-in">On hold</button><div id="park-in" hidden><p>These come back by themselves. You don't have to do anything.</p><div class="list" id="park-l"></div></div></section>
 <section id="arch" hidden><button id="arch-b" class="act" aria-expanded="false" aria-controls="arch-in">Archive</button><div id="arch-in" hidden><p>Put away, nothing is deleted. Bring back whatever you want to go on with.</p><div id="arch-l"></div></div></section>
 <section id="bar" aria-label="Your mailbox" hidden><div class="in"><div id="bar-l" class="list" hidden></div><p id="bar-e" class="err" role="alert"></p><div class="line"><button id="bar-b" class="act" aria-expanded="false" aria-controls="bar-l"><span id="bar-dot" hidden></span><b>Mailbox</b> <span id="bar-n"></span></button><p id="bar-w" role="status"></p><button id="bar-s" class="go"></button></div></div></section></main>
 <script>
@@ -332,7 +333,7 @@ const MORE=['I have a question:','Show me the newest picture or film','Split thi
 const cells=new Map();
 const subOf=x=>x.subject||'';
 // archived subjects take everything that still waited with them; it is back as soon as the subject is
-const away=id=>subs.some(s=>s.id===id&&s.archived),up=x=>x.state==='waiting'&&!away(subOf(x));
+const away=id=>subs.some(s=>s.id===id&&s.archived),up=x=>x.state==='waiting'&&!x.parked&&!away(subOf(x));
 // when the owner last sent an answer for this subject; the page shows it at once, long before a thread writes a new text
 const answerAt=s=>Math.max(0,...[...items,...qs].filter(x=>['sent','picked','done'].includes(x.state)&&!x.back&&subOf(x)===s.id).map(x=>Date.parse(x.sentAt)||0));
 // live/<subject>: the last real sign of life, stamped by the site with the time and the AI that gave it: {state,at,who,on,until,doing}.
@@ -341,7 +342,7 @@ const whoAnswered=s=>{const x=[...items,...qs].filter(x=>['sent','picked','done'
 const QUIET=40*6e4;let live={threads:{}};
 const clock=t=>{const d=new Date(t);return (Date.now()-d>72e6||d.toDateString()!==new Date().toDateString()?d.toLocaleDateString(LANG,{weekday:'short'})+' ':'')+d.toLocaleTimeString(LANG,{hour:'2-digit',minute:'2-digit'})};
 function life(s){
- const l=live.threads[s.id],now=Date.now(),at=Date.parse(l?.at),mine=x=>subOf(x)===s.id&&x.state==='waiting',said=answerAt(s),who=aiName(l?.who),long=Date.parse(l?.until)>now&&['working','waiting'].includes(l.state),works=!!l&&(long||l.state==='working'&&now-at<QUIET);
+ const l=live.threads[s.id],now=Date.now(),at=Date.parse(l?.at),mine=x=>subOf(x)===s.id&&x.state==='waiting'&&!x.parked,said=answerAt(s),who=aiName(l?.who),long=Date.parse(l?.until)>now&&['working','waiting'].includes(l.state),works=!!l&&(long||l.state==='working'&&now-at<QUIET);
  if(!works){if(qs.some(mine)||items.some(mine))return {k:'you',t:'Waits for you, on this page'};
   if([...qs,...items].some(x=>x.state==='ready'&&subOf(x)===s.id))return {k:'you',t:'Your answer is in the mailbox, not sent yet'};
   if([...qs,...items,...asks].some(x=>x.state==='check'&&subOf(x)===s.id))return {k:'you',t:'Waits for your quick check'};
@@ -394,6 +395,10 @@ function cell(id){
 // Archive and Bring back happen on the page at once. What it means for the work behind it goes along in the mailbox, so nothing is sent before the owner sends.
 // Changing your mind before that takes the first one out of the mailbox again, and nothing has to be sent.
 const MOVE={archive:'Archive this',unarchive:'Bring this back'};
+// what an AI put on hold: out of the list, with the reason, and one button to look at it now after all
+$('#park-b').onclick=()=>{const on=$('#park-in').hidden;$('#park-in').hidden=!on;$('#park-b').setAttribute('aria-expanded',on)};let parkKey='';
+function parkList(){const list=(ME?[]:[...items,...qs]).filter(x=>x.parked&&x.state==='waiting'&&!away(subOf(x))).sort((a,b)=>String(subOf(a)).localeCompare(subOf(b))||(a.order||0)-(b.order||0)),k=JSON.stringify(list.map(x=>[x.id,titled(x),x.parked]));$('#park').hidden=!list.length;text($('#park-b'),'On hold, '+list.length);if(k===parkKey)return;parkKey=k;
+ $('#park-l').replaceChildren(...list.map(x=>{const r=mk('div','row'),l=mk('div'),b=mk('button','act plain','Show it now'),e=mk('p','err');e.setAttribute('role','alert');l.append(mk('p','',''),mk('p','',x.parked),e);l.firstChild.style.color='inherit';l.firstChild.append(mk('b','',titled(x)));b.setAttribute('aria-label','Show it now: '+titled(x));b.onclick=async()=>{b.disabled=true;text(e,'');try{await db.doc(path(x)).update({parked:null});$('#park-b').focus({preventScroll:true})}catch{b.disabled=false;text(e,'That did not work. Check your connection and tap again.')}};r.append(l,b);return r}))}
 const setAway=(id,on)=>{const s=subs.find(x=>x.id===id);return db.doc('subjects/'+id).update(on?{archived:new Date().toISOString()}:{archived:'',...(s?.group==='done'?{updated:new Date().toISOString()}:{})})};
 async function move(s,on,c){if(!db||c.busy)return;c.busy=true;c.arch.disabled=true;text(c.e,'');
  const undo=asks.find(a=>a.subject===s.id&&MOVE[a.action]&&a.state==='ready'),act=on?'archive':'unarchive';
@@ -430,7 +435,7 @@ function fillCell(c,s){c.s=s;c.el.className='sub '+kcls(s.type);kind(c.k0,s);tex
  const L=s.latest||{},lu=here(L.url),lk=JSON.stringify(L);if(c.lk!==lk){c.lk=lk;c.new.hidden=!L.label;if(lu){const a=mk('a','',L.label);a.href=lu;a.target='_blank';a.rel='noopener';c.new.replaceChildren('Newest: ',a)}else c.new.replaceChildren('Newest: '+(L.label||''),...(L.path?[mk('code','',L.path)]:[]))}
  const near=nearLines(s),nk=near.map(e=>e.innerHTML).join();if(c.nk!==nk){c.nk=nk;c.near.replaceChildren(...near)}c.near.hidden=!near.length;
  const a=asks.filter(a=>a.subject===s.id&&!(a.state==='done'&&Date.now()-Date.parse(a.resultAt||a.sentAt)>432e5)).sort((x,y)=>String(y.sentAt||y.readyAt).localeCompare(x.sentAt||x.readyAt))[0];
- const open=qs.some(q=>subOf(q)===s.id&&q.state==='waiting');const ask=open&&life(s).k!=='you';c.st.hidden=!a&&!ask;if(ask){text(c.st,'Waits for your answer, at the top of this page');c.st.className='st'}else if(a){text(c.st,`${a.person?.name||'You'}: "${a.note}" ${a.state==='done'?a.result||'Done':status(a)}`);c.st.className='st'+(a.state==='done'?' ok':'')}
+ const open=qs.some(q=>subOf(q)===s.id&&q.state==='waiting'&&!q.parked);const ask=open&&life(s).k!=='you';c.st.hidden=!a&&!ask;if(ask){text(c.st,'Waits for your answer, at the top of this page');c.st.className='st'}else if(a){text(c.st,`${a.person?.name||'You'}: "${a.note}" ${a.state==='done'?a.result||'Done':status(a)}`);c.st.className='st'+(a.state==='done'?' ok':'')}
  c.last=a;c.undo.hidden=open||!a||a.back||MOVE[a.action]&&a.state!=='ready'||!['ready','sent','picked'].includes(a.state);text(c.undo,a?.state==='ready'?'Take it out':'Take it back');const u=!open&&a?.state==='done'&&page(a.url);c.open.hidden=!u;if(u)c.open.href=u;
  flag(c,ask?'Waits for your answer':c.t.value.trim()?'You typed something, not in your mailbox yet':a?a.state==='done'?(aiName(a.takenBy||a.edited)||'Your AI')+' answered '+(a.person?.name||'you'):a.state==='ready'?'In your mailbox':a.person?a.person.name+' asked something':'You sent something':'',a?.state==='done'&&!open)}
 // pairs/<id>: two pieces of work that get in each other's way. a and b are subject ids, or plain words for work that is not a subject
@@ -471,7 +476,7 @@ function nearLines(s){const out=[];for(const o of overs){const mine=o.a===s.id?'
  else if(o.choice==='split')out.push(mk('p','',`Agreed next to ${other}: ${mine==='a'?o.splitA:o.splitB}`));
  else if(/-first$/.test(o.choice||''))out.push(mk('p','',o.choice[0]===mine?`Agreed: goes before ${other}`:`Agreed: waits for ${other}`))}return out}
 function plan(){
- const nq=questions(),nt=todos(),no=overlaps();queueList();archive();const ok=(ME?[]:subs).filter(s=>!s.archived&&!hidden.has(s.type)&&GROUPS[s.group]&&s.title&&!(s.group==='done'&&Date.now()-Date.parse(s.updated)>1728e5));for(const s of ok)s.at=place(s);$('#plan').hidden=!planReady||!!ME;kinds(ok);
+ const nq=questions(),nt=todos(),no=overlaps();queueList();parkList();archive();const ok=(ME?[]:subs).filter(s=>!s.archived&&!hidden.has(s.type)&&GROUPS[s.group]&&s.title&&!(s.group==='done'&&Date.now()-Date.parse(s.updated)>1728e5));for(const s of ok)s.at=place(s);$('#plan').hidden=!planReady||!!ME;kinds(ok);
  for(const [id,c] of cells)if(!ok.some(s=>s.id===id&&seen(s))){c.el.remove();cells.delete(id)}
  for(const g in GROUPS){const mine=ok.filter(s=>s.at===g&&seen(s)).sort((a,b)=>(a.order??99)-(b.order??99)||String(a.title).localeCompare(b.title));
   let col=document.getElementById('g-'+g);if(!mine.length){col?.remove();continue}
