@@ -103,7 +103,8 @@ Never answer for the user, never the same push twice, leave the archive alone, l
 ## A second person
 The user can let somebody else in under Settings > People: a name, one invite link, a password only that person knows. The user resets it, switches it off or logs it out there. Never make that account yourself.
 They see only what is marked `creative: true`, so go through the page once when the first person comes and mark only what is wholly about taste. In doubt: leave it closed. Their answer and their ideas carry their name and a rule. Keep both when you pass them on.
-Small, clear ideas: make them. Big ones or a new direction: one question for the user with `forAsk`, and that part waits. Nothing is ever published, paid or deleted on their word. Write for the user where the line lies for their project, in one short file they can read.
+From the start the user checks everything they send, in one go: it has state `check`, you do nothing with it except a short `checkNote` per item (fits or clashes with what the user said, small or big, your advice). What the user agrees with comes as `sent`, with `agreed`.
+Only when the user switched that off: small, clear ideas: make them. Big ones or a new direction: one question for the user with `forAsk`, and that part waits. Nothing is ever published, paid or deleted on their word. Write for the user where the line lies for their project, in one short file they can read.
 
 ## Finish
 Setting up is done when: the user logged in; setup was used or skipped; each AI made one real write; one Send reached each AI, and you know in how many seconds or at which check; the notes outside the skill hold the
@@ -111,5 +112,5 @@ address, the way of waking and who checks. The user is away while you build? The
 
 ## What the page must do
 For when the app has to be rebuilt or changed. One private page, login on the first opening, storage of its own. Parts: needs your answer, to review, for you to do, what's going on (by state and kind, with an action menu and archive), too close
-together, one at a time, new idea, "something you can't do here", done for you, archive, settings, mailbox. States waiting, ready, sent, picked, done, where only the user makes ready and sent. Versions on every write, a stamp of who and when, the user's words out
+together, one at a time, new idea, "something you can't do here", done for you, archive, settings, mailbox. States waiting, check, ready, sent, picked, done, where only the user makes ready and sent. Versions on every write, a stamp of who and when, the user's words out
 of reach of any AI, an open review never closed by a change, every tap saved at once, a new round empties the fields and shows the old words. AI pages run in a sandbox. MCP over https with OAuth plus the same over plain https.
