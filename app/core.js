@@ -1,5 +1,5 @@
 // The whole server: one function that gets a Request and gives a Response. It runs on Cloudflare (worker.js) and on Node (server.mjs).
-// host = {sql(query, ...values) -> rows, tx(fn), env, html, guide, later(promise)}. Both hosts keep everything in SQLite, in one place, one write at a time.
+// host = {sql(query, ...values) -> rows, tx(fn), env, html, guide, later(promise), size() -> bytes in use, limit in bytes (left out: no limit)}. Both hosts keep everything in SQLite, in one place, one write at a time.
 // Who may do what:
 //   the user   logs in with a password (cookie) and is the only one who can answer, send and archive
 //   a person   somebody the user lets in, with their own name and password. Sees only what is marked creative, and answers next to the user, never instead of them
@@ -8,6 +8,7 @@ const ANSWERED = ['items', 'questions', 'todos', 'pairs'], COLS = [...ANSWERED, 
 const USERS = ['answer', 'note', 'choice', 'picks', 'sentAt', 'readyAt', 'sentWith', 'was', 'last', 'takenBy', 'takenAt', 'madeBy', 'at', 'back', 'archived', 'said', 'decidedBy', 'decides', 'person', 'agreed', 'checkAt', 'refused'];
 const GROUPS = ['now', 'could', 'next', 'paused', 'done'], WORK = ['working', 'waiting', 'stopped', 'done'];
 const CHECK = ['decidedBy', 'agreed', 'checkAt', 'checkNote', 'look']; // what belongs to a check by the user of somebody else's words
+const MAX_FILE = 10e6, FILM = 'ffmpeg -i in.mp4 -vf "scale=min(1280\\,iw):-2" -c:v libx264 -crf 27 -c:a aac -b:a 96k -movflags +faststart out.mp4';
 const FRESH = 30 * 6e4, DAY = 864e5, VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'], EXT = 'io.modelcontextprotocol/events';
 const enc = new TextEncoder(), iso = (t = Date.now()) => new Date(t).toISOString();
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), b64u = b => b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -94,8 +95,10 @@ export function createApp(host) {
       if (!cur && (col === 'asks' || col === 'setup' && op.path !== 'setup/page')) no(403, `${op.path}: only the user makes these.`);
       if (data.creative && !['items', 'questions'].includes(col)) no(400, `${op.path}: only items and questions can be creative.`);
       if (data.forAsk && !(col === 'questions' && doc(/^asks\/[a-z0-9-]+$/.test(data.forAsk) ? data.forAsk : 'asks/-')?.person)) no(400, `${op.path}: forAsk is asks/<id> of something a second person asked for, on a question.`);
+      if ('clears' in data) { const o = 'options' in data ? data.options : cur?.options; if (col !== 'questions' || cur || !Array.isArray(data.clears) || !data.clears.length || data.clears.length > 1000 || data.clears.some(n => typeof n !== 'string') || !Array.isArray(o) || o.length < 2) no(400, `${op.path}: clears is a list of 1 to 1000 file names on a new question with at least two options of its own. The first option means: remove them for good.`); }
+      else if (cur?.clears && ['question', 'detail', 'options'].some(k => k in data)) no(400, `${op.path}: the user decides about removing files on these words. Make a new question instead.`);
       if (data.parked != null && (!['items', 'questions'].includes(col) || typeof data.parked !== 'string' || !data.parked.trim() || data.parked.length > 200)) no(400, `${op.path}: parked is one plain sentence on a review or a question, at most 200 characters: why it waits and until when.`);
-      let next = merge(cur || {}, data); if (next.forAsk && next.creative) no(400, `${op.path}: only the user answers this one, so it can't be creative.`); if (next.creative && next.typed) no(400, `${op.path}: what the user must type somewhere is never creative.`);
+      let next = merge(cur || {}, data); if (next.forAsk && next.creative) no(400, `${op.path}: only the user answers this one, so it can't be creative.`); if (next.creative && next.clears) no(400, `${op.path}: only the user decides about removing files, so it can't be creative.`); if (next.creative && next.typed) no(400, `${op.path}: what the user must type somewhere is never creative.`);
       if (ANSWERED.includes(col) || col === 'asks' || col === 'setup') {
         if (cur?.state === 'ready') clash('the user answered this and it is still in the mailbox, not sent. Leave it alone until it is sent.');
         if (cur?.state === 'sent') clash('the user sent an answer. Take it first with take_answers.');
@@ -150,10 +153,11 @@ export function createApp(host) {
   function read(ai, what = 'inbox') {
     if (what.includes('/')) { goodPath(what); const d = doc(what); return d ? context(d) : no(404, what + ' does not exist.'); }
     const setup = doc('setup/page') || {}, me = { you: ai, now: iso(), others: Object.entries(ais()).filter(([k]) => k !== ai).map(([id, a]) => ({ id, name: a.name, lastHere: a.seen })) };
-    if (what === 'inbox') return { ...me, settings: { name: setup.name, checks: setup.checks || 'few', notify: setup.notify || 'stuck', lang: setup.lang || 'en', kinds: setup.kinds, look: setup.look, lead: setup.lead, people: Object.values(people()).filter(p => p.state !== 'off').map(p => p.name), state: setup.state || 'not made yet' }, checksFirst: checking(), sent: inbox(ai).map(context), toCheck: [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'check' && mine(d, ai)).map(context), onHold: onHold(), notFinished: [...ANSWERED, 'asks', 'setup'].flatMap(list).filter(d => d.state === 'picked' && d.takenBy === ai).map(context), takenByOthers: [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'picked' && d.takenBy !== ai).map(d => ({ path: d.path, by: ais()[d.takenBy]?.name, at: d.takenAt })), inMailboxNotSent: [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'ready').length };
-    if (what === 'overview') return { ...me, settings: setup, subjects: list('subjects').map(short), live: list('live'), queue: list('queue'), waiting: ANSWERED.flatMap(list).filter(d => ['waiting', 'check', 'sent', 'picked'].includes(d.state)).map(d => ({ path: d.path, version: d.version, state: d.state, title: d.title || d.question || `${d.a} + ${d.b}`, subject: d.subject, madeBy: d.madeBy, by: d.by, added: d.added, stops: d.stops, parked: d.parked })) };
+    if (what === 'files') return { ...me, ...room(), files: files() };
+    if (what === 'inbox') return { ...me, ...(room().warning ? { storage: room() } : {}), settings: { name: setup.name, checks: setup.checks || 'few', notify: setup.notify || 'stuck', lang: setup.lang || 'en', kinds: setup.kinds, look: setup.look, lead: setup.lead, people: Object.values(people()).filter(p => p.state !== 'off').map(p => p.name), state: setup.state || 'not made yet' }, checksFirst: checking(), sent: inbox(ai).map(context), toCheck: [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'check' && mine(d, ai)).map(context), onHold: onHold(), notFinished: [...ANSWERED, 'asks', 'setup'].flatMap(list).filter(d => d.state === 'picked' && d.takenBy === ai).map(context), takenByOthers: [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'picked' && d.takenBy !== ai).map(d => ({ path: d.path, by: ais()[d.takenBy]?.name, at: d.takenAt })), inMailboxNotSent: [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'ready').length };
+    if (what === 'overview') return { ...me, ...(room().warning ? { storage: room() } : {}), settings: setup, subjects: list('subjects').map(short), live: list('live'), queue: list('queue'), waiting: ANSWERED.flatMap(list).filter(d => ['waiting', 'check', 'sent', 'picked'].includes(d.state)).map(d => ({ path: d.path, version: d.version, state: d.state, title: d.title || d.question || `${d.a} + ${d.b}`, subject: d.subject, madeBy: d.madeBy, by: d.by, added: d.added, stops: d.stops, parked: d.parked })) };
     if (COLS.includes(what)) return { ...me, docs: list(what).map(short).slice(-200) };
-    no(400, `what is "inbox", "overview", a collection (${COLS.join(', ')}) or a path such as items/first-look.`);
+    no(400, `what is "inbox", "overview", "files", a collection (${COLS.join(', ')}) or a path such as items/first-look.`);
   }
 
   // --- the second person: what they see, what they may open, and their own answers. Everything that is not named here stays closed
@@ -222,10 +226,27 @@ export function createApp(host) {
   const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', txt: 'text/plain; charset=utf-8', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', mp4: 'video/mp4', webm: 'video/webm', pdf: 'application/pdf' };
   function addFile(ai, name, bytes) {
     const ext = /^[a-z0-9][\w-]*(?:\/[\w-]+)*\.([a-z0-9]+)$/.exec(name || '')?.[1]; if (!ext || !TYPES[ext] || name.length > 150) no(400, `A file name looks like first-look/a.png and ends in one of: ${Object.keys(TYPES).join(', ')}.`);
-    if (!bytes.length || bytes.length > 25e6) no(413, 'A file is between 1 byte and 25 MB.');
+    if (!bytes.length || bytes.length > MAX_FILE) no(413, bytes.length ? `This file is ${(bytes.length / 1e6).toFixed(1)} MB and a file is at most ${MAX_FILE / 1e6} MB: phones have to load it, and the page has limited room. A film gets small enough and stays sharp with: ${FILM}` : 'This file is empty.');
+    const r = room(); if (r.full) no(507, `${r.warning} No new files until there is room again. Answers are still saved.`);
     tx(() => { sql('DELETE FROM files WHERE name=?', name); for (let i = 0, p = 0; i < bytes.length; i += 1e6, p++) sql('INSERT INTO files VALUES(?,?,?,?)', name, p, TYPES[ext], bytes.slice(i, i + 1e6)); log(ai, 'file', name); });
     return { url: '/file/' + name, bytes: bytes.length };
   }
+  // how full it is. New files stop at nine tenths, so there is always room for the user's answers
+  const gb = n => (n / 1e9).toFixed(2) + ' GB';
+  function room() { const used = host.size?.() || 0, limit = host.limit || 0, r = { used, ...(limit ? { limit } : {}) }; if (limit && used > limit * .6) { r.warning = `The page uses ${gb(used)} of ${gb(limit)}.`; if (used > limit * .9) r.full = true; } return r; }
+  // every file with the documents that name it. A page of its own also uses what stands in the same folder
+  function files() {
+    const by = new Map(), folder = new Map(), add = (m, k, p) => m.set(k, (m.get(k) || new Set()).add(p));
+    for (const d of COLS.flatMap(list)) for (const m of JSON.stringify({ ...d, clears: undefined }).matchAll(/\/file\/([\w/%.-]+)/g)) { let f = m[1]; try { f = decodeURIComponent(f); } catch {} f = f.replace(/\.+$/, ''); add(by, f, d.path); if (f.endsWith('.html') && f.includes('/')) add(folder, f.slice(0, f.lastIndexOf('/') + 1), d.path); }
+    return sql('SELECT name, SUM(LENGTH(bytes)) AS bytes FROM files GROUP BY name').map(r => ({ name: r.name, bytes: r.bytes, in: [...new Set([...(by.get(r.name) || []), ...[...folder].filter(([f]) => r.name.startsWith(f)).flatMap(([, p]) => [...p])])] }));
+  }
+  // removing files for good: only the ones on a question (clears) that the user answered with its first button and sent, and never one that something open still shows
+  const clear = (ai, path) => tx(() => {
+    goodPath(path); const q = doc(path); if (!q?.clears?.length) no(400, 'Give the path of a question with clears, the names of the files to remove.');
+    if (q.state !== 'picked' || q.takenBy !== ai || q.decidedBy || q.answer !== q.options[0]) no(403, 'Files only go when the user answered this question with its first button and sent it, and you took that answer.');
+    const all = new Map(files().map(f => [f.name, f])), finished = p => p === path || ANSWERED.includes(p.split('/')[0]) && doc(p)?.state === 'done', out = { removed: 0, bytes: 0, kept: [] };
+    for (const name of new Set(q.clears)) { const f = all.get(name); if (!f) continue; const open = f.in.filter(p => !finished(p)); if (open.length) { out.kept.push({ name, in: open }); continue; } sql('DELETE FROM files WHERE name=?', name); log(ai, 'remove', name); out.removed++; out.bytes += f.bytes; }
+    return out; });
   function file(name, req) {
     const rows = sql('SELECT type,bytes FROM files WHERE name=? ORDER BY part', name); if (!rows.length) no(404, 'No such file.');
     const parts = rows.map(r => new Uint8Array(r.bytes)), size = parts.reduce((n, p) => n + p.length, 0), all = new Uint8Array(size); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
@@ -290,7 +311,7 @@ export function createApp(host) {
   const str = d => ({ type: 'string', description: d }), READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
   const TOOLS = [
     { name: 'how_it_works', title: 'How the page works', description: 'The formats and rules of this review page. Read it once before the first write.', inputSchema: { type: 'object', properties: {} }, annotations: READ, run: () => host.guide },
-    { name: 'read_page', title: 'Read the page', description: 'Read the review page. "inbox" (default): what the user sent to you and what you still have to finish. "overview": all subjects, who works on what, what waits for the user. Or a collection, or one path such as items/first-look.', inputSchema: { type: 'object', properties: { what: str('inbox, overview, a collection or a path') } }, annotations: READ, run: (ai, a) => read(ai, a.what) },
+    { name: 'read_page', title: 'Read the page', description: 'Read the review page. "inbox" (default): what the user sent to you and what you still have to finish. "overview": all subjects, who works on what, what waits for the user. Or a collection, or one path such as items/first-look.', inputSchema: { type: 'object', properties: { what: str('inbox, overview, files, a collection or a path') } }, annotations: READ, run: (ai, a) => read(ai, a.what) },
     { name: 'take_answers', title: 'Take answers', description: 'Take what the user sent, before you act on it. Each answer goes to one AI only. Without paths: everything sent to you.', inputSchema: { type: 'object', properties: { paths: { type: 'array', items: { type: 'string' } } } }, annotations: WRITE, run: (ai, a) => take(ai, a.paths) },
     { name: 'write_page', title: 'Write on the page', description: 'Add or change questions, reviews, things for the user to do, subjects and live signs of work. All ops go through together or none does. Existing documents need ifVersion.', inputSchema: { type: 'object', properties: { ops: { type: 'array', items: { type: 'object', properties: { path: str('<collection>/<short-name>'), data: { type: 'object', description: 'Fields to write; the others stay. null removes a field.', additionalProperties: true }, ifVersion: { type: 'integer' }, delete: { type: 'boolean' }, takeOver: { type: 'boolean' }, moveIn: { type: 'boolean', description: 'Only for bringing over an old page the user allowed' } }, required: ['path'] } } }, required: ['ops'] }, annotations: WRITE, run: (ai, a) => ({ written: aiWrite(ai, a.ops) }) },
     { name: 'add_file', title: 'Add a file', description: 'Add a picture, sound, film or small HTML page for a review. Gives the url to use in a review. Give text for HTML and SVG, base64 for the rest.', inputSchema: { type: 'object', properties: { name: str('such as first-look/a.png'), text: { type: 'string' }, base64: { type: 'string' } }, required: ['name'] }, annotations: WRITE, run: (ai, a) => { let b; try { b = a.text != null ? enc.encode(a.text) : unb64(String(a.base64 || '').replace(/^data:[^,]*,|\s/g, '')); } catch { no(400, 'That is not base64.'); } return addFile(ai, a.name, b); } }];
@@ -382,6 +403,7 @@ export function createApp(host) {
     if (path.startsWith('/api/ai/')) { if (!ai) no(401, 'No access. Ask for it with POST /api/pair {"name": "Claude"}.'); seen(ai); const body = async () => req.json().catch(() => no(400, 'Send JSON.')), t = path.slice(8);
       if (t === 'read') return json(read(ai, url.searchParams.get('what') || 'inbox')); if (t === 'take' && method === 'POST') return json(take(ai, (await body()).paths)); if (t === 'write' && method === 'POST') return json({ written: aiWrite(ai, (await body()).ops) });
       if (t.startsWith('file/') && method === 'PUT') return json(addFile(ai, decodeURIComponent(t.slice(5)), new Uint8Array(await req.arrayBuffer())));
+      if (t === 'clear' && method === 'POST') return json(clear(ai, (await body()).path));
       if (t === 'wait') { const ms = Math.min(Math.max(+url.searchParams.get('seconds') || 50, 1), 55) * 1000; const toCheck = () => [...ANSWERED, 'asks'].flatMap(list).filter(d => d.state === 'check' && !d.checkNote && mine(d, ai)).length; if (!inbox(ai).length && !toCheck()) await new Promise(done => { const w = { ai, go() { waiters.delete(w); clearTimeout(w.t); done(); } }; w.t = setTimeout(w.go, ms); waiters.add(w); }); return json({ sent: inbox(ai).length, toCheck: toCheck() }); }
       no(404, 'No such address. See /guide.'); }
 

@@ -56,6 +56,7 @@ questions/<name>   one choice the user can make from one or two sentences
   stops: true + holds: "the opening evening"   only when work really stands still; a few words that fit in "Waiting for this: the opening evening"
                         and "The opening evening can't go on until you send this"
   typed: true + where: "..."                   when a tap is not enough and the user must type it somewhere else
+  clears: ["old/a.mp4"]  asks to remove these files for good: only on a new question with your own options, where the first one means "remove them". See ROOM below.
   Comes back as answer + note. answer "Your words" = they decided nothing and only wrote something: answer it in `reply` and set state "waiting" again.
   Only words from the user, a promise or a payment are never decided by "no answer".
 
@@ -79,6 +80,8 @@ items/<name>       something to look at or listen to
           n is new at every start, text is all that was said since, so put it behind what stood there and save it like typing.
           Half of all answers come from a phone, so your own page has <meta name="viewport" content="width=device-width,initial-scale=1">, works from 360 px wide without sideways scrolling, has buttons
           of 44 px and text of 16 px or more, answers next to what they are about, pictures under 300 KB that open large at a tap, and nothing that needs a mouse over it. The page around it already has a title, a remark and Close.
+  A file is at most 10 MB, because phones have to load it and the page has limited room. Always make a film smaller first, about 1280 wide; it stays sharp on a phone:
+          ffmpeg -i in.mp4 -vf "scale=min(1280\,iw):-2" -c:v libx264 -crf 27 -c:a aac -b:a 96k -movflags +faststart out.mp4
   Films and 3D start after a tap, one at a time. Finish it before you put it up: don't change it while it waits, unless it is broken.
   The same thing changed after their words = the same item, state waiting again (a new round). Something else to look at = a new item.
   A missing pick means "no opinion". Don't guess it. When you compare versions blind, say what they are but not how each was made.
@@ -124,6 +127,11 @@ setup/page         the user's choices, the look at the first opening, the rest u
   logo ("/file/look/logo.svg"), icon ("/file/look/icon.png", a full square of 512 px: the icon on the home screen of a phone), textures as "/file/look/dots.png 28px": tbg, thead, tpanel, tbtn, tgo. Text needs a contrast of 4.5 on its background. Then set state done with a result.
   notify: stuck = write to the user outside the page only when something is really stuck; all = for everything new that waits for them; never = only here.
 
+ROOM   what=files shows how much is in use, and every file with its size and the documents that name it. From six tenths full the inbox carries `storage` with a warning, and at nine
+  tenths no new files come in, so the user's answers can always be saved. Getting room back: pick files that only finished things show and the user won't want to see again (leave out what
+  they said yes to and what is on hold), say in the question how many, how big and what they are, and put the names in `clears`. After the first answer is sent and taken:
+  POST /api/ai/clear {"path": "questions/<name>"}. Files that something open still shows stay, and come back in `kept`. Nothing else removes files, and gone is gone.
+
 MOVING IN   the user has an older page elsewhere: they tick "bring over my old page" when they let you in. For one day write_page takes moveIn: true on a path that
   does not exist yet, with every field as it was, also the user's own words, archived and state. The same again with ifVersion renews what you moved in, as long as the user has not touched it here. Move everything, compare the counts, then say on the page that it is complete.
 
@@ -131,9 +139,9 @@ WITHOUT TOOLS   the same over HTTPS, for scripts and command lines. Authorizatio
   Get a key: POST /api/pair {"name": "Claude"} gives {code, secret, open}. Show the user the code and the link, they press "Let it in". Then POST /api/pair/done {code, secret} until it gives the key.
   Many sessions or scripts that can't press through that? The user finds "Copy a key" under Settings > Connected AIs and pastes it in the secret store of that place, as the header Authorization.
   Keep the key in a secret store or an environment variable, never in a chat, a repository or on the page.
-  GET  /api/ai/read?what=inbox | overview | <collection> | <path>
+  GET  /api/ai/read?what=inbox | overview | files | <collection> | <path>
   POST /api/ai/take {"paths": [...]}        POST /api/ai/write {"ops": [{"path", "data", "ifVersion"}]}
-  PUT  /api/ai/file/<folder>/<name.png>     the bytes themselves, up to 25 MB; gives the url for a review
+  PUT  /api/ai/file/<folder>/<name.png>     the bytes themselves, up to 10 MB; gives the url for a review
   Example: curl -s -X POST https://<site>/api/ai/write -H "Authorization: Bearer $REVIEW_KEY" -H "Content-Type: application/json" \
     -d '{"ops":[{"path":"subjects/menu","data":{"title":"The menu","now":"Three drafts"}},{"path":"questions/soup","data":{"question":"Do we sell soup?","subject":"menu"}}]}'
   A `warning` in the answer means it was written, but something is missing around it.

@@ -43,6 +43,23 @@ await U('update','subjects/menu',{archived:'now'});assert.equal((await W(A,{path
 const png=new Uint8Array(2.5e6).fill(7);assert.equal((await A('file/look/a.png',png,'PUT')).url,'/file/look/a.png');assert.equal((await fetch(B+'/file/look/a.png')).status,401);r=await f('/file/look/a.png',{headers:{range:'bytes=1500000-1500009'}});assert.equal(r.status,206);assert.equal((await r.arrayBuffer()).byteLength,10);
 await A('file/look/p.html',enc('<img src=a.png>'),'PUT');function enc(s){return new TextEncoder().encode(s)}r=await f('/file/look/p.html');assert.equal(r.status,303);const pk=r.headers.get('location');r=await fetch(B+pk);assert.match(r.headers.get('content-security-policy'),/sandbox/);assert.equal((await fetch(B+pk.replace('p.html','a.png'))).status,200);
 assert.equal((await A('file/..%2fx.png',png,'PUT')).s,400);
+// room: a file has a top size, and files go only after the user's own first button, never when something open shows them
+{const big=await A('file/look/big.mp4',new Uint8Array(10e6+1),'PUT');assert.equal(big.s,413);assert.match(JSON.stringify(big),/10\.0 MB.*ffmpeg/);const one=new Uint8Array(9).fill(1);for(const n of ['old/a.mp4','old/b.mp4','old/c.mp4','own/index.html','own/x.jpg'])await A('file/'+n,one,'PUT');
+ const get=async n=>(await f('/file/'+n)).status,C=(who,path)=>who('clear',{path}),Q=(id,d)=>W(A,{path:'questions/'+id,data:{question:'Remove them?',subject:'menu',options:['Remove','Keep'],clears:['old/a.mp4','old/b.mp4','own/x.jpg'],...d}});
+ await W(A,{path:'items/shows',data:{title:'x',subject:'menu',parts:[{id:'a',video:'/file/old/b.mp4'}]}},{path:'items/ownpage',data:{title:'y',subject:'menu',url:'/file/own/index.html'}});
+ assert.equal((await Q('r0',{creative:true})).s,400);assert.equal((await Q('r0',{options:['Remove']})).s,400);assert.equal((await W(A,{path:'items/r0',data:{title:'x',clears:['old/a.mp4']}})).s,400);
+ await Q('r1');assert.equal((await C(A,'questions/r1')).s,403);const v=async p=>(await A('read?what='+p)).version;assert.equal((await W(A,{path:'questions/r1',ifVersion:await v('questions/r1'),data:{clears:['old/c.mp4']}})).s,400);assert.equal((await W(A,{path:'questions/r1',ifVersion:await v('questions/r1'),data:{question:'Nice?'}})).s,400);
+ const say=async(id,answer)=>{await U('update','questions/'+id,{answer,state:'ready'});assert.equal((await C(A,'questions/'+id)).s,403);await S({paths:['questions/'+id]});assert.equal((await C(A,'questions/'+id)).s,403);await A('take',{paths:['questions/'+id]})};
+ await Q('r2');await say('r2','Keep');assert.equal((await C(A,'questions/r2')).s,403);assert.equal(await get('old/a.mp4'),200);
+ await say('r1','Remove');assert.equal((await C(G,'questions/r1')).s,403);const r1=await C(A,'questions/r1');assert.equal(r1.removed,1);assert.deepEqual(r1.kept.map(k=>k.name),['old/b.mp4','own/x.jpg']);assert.equal(await get('old/a.mp4'),404);assert.equal(await get('old/b.mp4'),200);
+ const F=await A('read?what=files');assert(F.used>0);assert.deepEqual(F.files.find(x=>x.name==='old/b.mp4'),{name:'old/b.mp4',bytes:9,in:['items/shows']});
+ for(const p of ['items/shows','items/ownpage','questions/r1','questions/r2'])await W(A,{path:p,ifVersion:await v(p),data:{state:'done',result:'x'}});console.log('room ok')}
+// nearly full: first a warning, then no new files, but words are always saved
+{const {DatabaseSync}=await import('node:sqlite'),{createHash}=await import('node:crypto'),{createApp}=await import('../app/core.js'),db=new DatabaseSync(':memory:');let size=0;const sql=(q,...v)=>/^\s*SELECT/i.test(q)?db.prepare(q).all(...v):(db.prepare(q).run(...v),[]);
+ const app=createApp({sql,tx:g=>g(),env:{SETUP_CODE:'c'},html:'',guide:'',later:p=>p,size:()=>size,limit:5e9});sql("INSERT INTO keys VALUES(?,'access',?,0)",createHash('sha256').update('accesst').digest('base64url'),'{"ai":"claude"}');sql("INSERT INTO kv VALUES('ais',?)",'{"claude":{"name":"Claude"}}');
+ const c=async(p,method,body)=>{const q=await app(new Request('http://x/api/ai/'+p,{method,body,headers:{authorization:'Bearer t'}}));return{s:q.status,...await q.json()}},say=n=>c('write','POST',JSON.stringify({ops:[{path:'subjects/s'+n,data:{title:'x'}}]}));
+ size=1e9;assert.equal((await c('read')).storage,undefined);assert.equal((await c('file/a.txt','PUT','x')).s,200);size=3.1e9;assert.match((await c('read')).storage.warning,/3.10 GB of 5.00 GB/);assert.equal((await c('file/b.txt','PUT','x')).s,200);
+ size=4.6e9;assert.equal((await c('file/c.txt','PUT','x')).s,507);assert.equal((await say(1)).s,200);assert.equal((await c('read?what=overview')).storage.full,true);console.log('nearly full ok')}
 // csrf
 assert.equal((await f('/api/send',{...J({}),headers:{origin:'https://evil.example'}})).status,403);
 // hooks: own address + MCP events
