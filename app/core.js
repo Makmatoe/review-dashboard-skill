@@ -425,6 +425,9 @@ export function createApp(host) {
 
     // the user
     if (method === 'POST' && from !== origin) no(403, 'This only works from the page itself.');
+    // DOOR_ONLY: the user comes in through the second address only. Here no password opens anything any more, also not one somebody was already logged in with; AIs with a key and people the user let in go on
+    const shutHere = !via && !!env.DOOR_ONLY && !!env.DOOR_URL && !!env.PUBLIC_URL, some = shutHere && Object.keys(people()).length > 0;
+    if (shutHere && (['/login', '/claim', '/pair', '/oauth/authorize'].includes(path) || !some && ['/person', '/invite'].includes(path))) return new Response('Not found', { status: 404 });
     if (path === '/login' && method === 'POST') { const f = Object.fromEntries(new URLSearchParams(await req.text())), pw = kv('pw'), known = await look('known', knownBy(req)), key = known ? 'fails:' + known.hash : 'fails'; try { failed(slow(key), key); if (!pw || !same(pw.hash, await hashed(f.password || '', pw.salt))) { return html(door(f.next, 'That is not the password.'), 401); } } catch (e) { if (!(e instanceof Refused)) throw e; return html(door(f.next, e.message), e.status); } put(key, { n: 0 }); return enter(req, url, f.next); }
     if (path === '/person') { if (method !== 'POST') return html(personDoor()); const f = Object.fromEntries(new URLSearchParams(await req.text())), want = line(f.name, 80).trim().toLowerCase(), id = Object.keys(people()).find(i => people()[i].name.toLowerCase() === want), p = person(id), key = 'fails:p' + (await sha(want)).slice(0, 2); // by what was typed, so a name that exists behaves like one that doesn't
       try { failed(slow(key), key); } catch (e) { if (!(e instanceof Refused)) throw e; return html(personDoor(e.message), e.status); }
@@ -437,8 +440,8 @@ export function createApp(host) {
       drop(inv.hash); setPerson(inv.person, { ...now, state: 'on', pw: { salt, hash } }); log('person', 'joined'); return enterPerson(url, inv.person, now.e); }
     const code = await codeHash(), reset = code && kv('pw') && kv('pw').code !== code; // a new setup code on the host is the way back in after a lost password
     if (path === '/claim' && method === 'POST') { if (kv('pw') && !reset) return go('/'); const f = Object.fromEntries(new URLSearchParams(await req.text())); let e = ''; try { failed(slow()); if (!await rightCode(f.code)) { e = 'That is not the setup code.'; } else if ((f.password || '').length < 10) e = 'Use at least 10 characters.'; } catch (x) { if (!(x instanceof Refused)) throw x; e = x.message; } if (e) { if (reset) put('pw', null); return html(door(f.next, e), 400); } await setPw(f.password); put('fails', { n: 0 }); return enter(req, url, f.next); }
-    if (reset && !via && path === '/') put('pw', null);
-    const me = via ? { via } : kv('pw') && await look('session', cookie(req)), g = me ? null : guest(await look('guest', cookie(req)));
+    if (reset && !via && !shutHere && path === '/') put('pw', null);
+    const me = via ? { via } : !shutHere && kv('pw') && await look('session', cookie(req)), g = me ? null : guest(await look('guest', cookie(req)));
     // a page an AI made has no login of its own, so it gets an address with a key in it, and the pictures next to it load too
     if (path.startsWith('/peek/')) { const [, k, name] = /^\/peek\/([\w-]+)\/(.+)$/.exec(path) || []; const pass = await look('peek', k); if (!pass || pass.person && (!guest(pass) || !beside(pass.page, decodeURIComponent(name)))) no(401, 'Open this from the review page again.'); return file(decodeURIComponent(name), req); }
     // the second person: only these addresses exist for them
@@ -452,6 +455,8 @@ export function createApp(host) {
       if (path.startsWith('/api/') || path.startsWith('/invite')) no(404, 'Not found'); return html(small('Not for you', '<h1>Nothing here</h1><p><a href="/" style="color:inherit">To the reviews</a></p>'), 404); }
     if (via && path.startsWith('/file/') && !SHOWN.test(path)) return go(`${home}/peek/${await mint('peek', {}, 12 * 36e5)}/${path.slice(6)}`); // what can hold a script never comes from the shared address
     if (via && ['/api/people', '/api/ais'].includes(path) && !(pass.fresh === true && Date.now() - pass.freshAt < 6e5)) no(403, 'Confirm that it is you first.', { confirm: true }); // access for others and keys ask for a login of the last ten minutes
+    if (shutHere && !ai && (path === '/' || path.startsWith('/file/'))) return path === '/' && some ? html(personDoor().replace('</main>', `<p style="margin:10px 0 0"><a href="${esc(env.DOOR_URL)}" style="color:inherit">This is my own page</a></p></main>`), 401) : new Response(null, { status: 302, headers: { location: env.DOOR_URL + (path === '/' ? '' : path), 'cache-control': 'no-store' } });
+    if (shutHere && !ai && !path.startsWith('/api/')) return new Response('Not found', { status: 404 });
     if (path.startsWith('/file/')) { if (!me && !ai) no(401, 'Log in first.'); if (me && path.endsWith('.html')) return go(`/peek/${await mint('peek', {}, 12 * 36e5)}/${path.slice(6)}`); return file(decodeURIComponent(path.slice(6)), req); }
     if (!me) { if (path.startsWith('/api/')) no(401, 'Log in again.'); return html(/(?:^|;\s*)rw=person/.test(req.headers.get('cookie') || '') && path === '/' && url.search !== '?owner' ? personDoor().replace('</main>', '<p style="margin:10px 0 0"><a href="/?owner" style="color:inherit">This is my own page</a></p></main>') : door(path + url.search), 401); }
     if (path === '/') { const r = main('', via); if (!via && !await look('known', knownBy(req))) r.headers.append('set-cookie', await stamp(url)); return r; }

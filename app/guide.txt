@@ -144,6 +144,10 @@ QUIET   set QUIET to "yes" where the site is hosted, and a stranger gets nothing
         Nobody can ask for access with /api/pair either, and through a login only Claude, ChatGPT and programs on the user's own computer can: a stranger could send the user a
         link that lets them in at one tap. A script gets its key from the user, with Copy a key.
 
+DOOR_ONLY   next to DOOR_URL, set DOOR_ONLY to "yes" and the user only gets in through that other site's login: the password here opens nothing, old logins with it stop, and the
+        first address sends the user on. Keys of AIs, existing connections, own pages and people the user let in go on. New connections through a login can't be approved then:
+        take DOOR_ONLY off for that moment, or use Copy a key. Nothing is deleted: without DOOR_ONLY the password works again.
+
 MOVING IN   the user has an older page elsewhere: they tick "bring over my old page" when they let you in. For one day write_page takes moveIn: true on a path that
   does not exist yet, with every field as it was, also the user's own words, archived and state. The same again with ifVersion renews what you moved in, as long as the user has not touched it here. Move everything, compare the counts, then say on the page that it is complete.
 
