@@ -137,7 +137,10 @@ ANOTHER ADDRESS   the page can also stand on a path of a site the user already h
   it takes off everything a browser sends. Set PUBLIC_URL (the address of its own), DOOR_URL (the new one) and DOOR_CONFIRM ("/<script>.js <function>": asks for a new login check, gives true).
   HOME_LINK ("https://example.com/ Start page") puts a button with those words in the top bar, for the user only.
   SITE_NAV ("My *site* https://example.com/ | Start https://example.com/start | Reviews .") puts the site's name and a menu there instead: first the name (between * = accent colour), then its pages; . is this page.
-  AIs, invitations, the second person and pages with scripts of their own stay on the first address. Letting people in and keys need a login of the last ten minutes.
+  DOOR_PEOPLE ("https://example.com/start Start page") lets people the user picks over there in through the same path, each with the login of that site: X-Site-Who:
+  {"owner":false,"person":"<16 letters or digits, never changes>","name":"Sam","parts":["reviews"]}, only while the user allows it. Each is A SECOND PERSON here, made at the first visit, never the user;
+  the words behind the address are the link in Settings, where invite links stop. The menu shows them the start page, this page and the pages whose path begins with a name in parts.
+  AIs, invitations and pages with scripts of their own stay on the first address. Letting people in and keys need a login of the last ten minutes.
   Every page of that other site can act as the user here, so it must never run scripts of others: a Content-Security-Policy without unsafe-inline on all its pages.
 
 QUIET   set QUIET to "yes" where the site is hosted, and a stranger gets nothing but the login page: this guide then needs a login or a key, and refusals explain nothing.

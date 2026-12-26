@@ -14,8 +14,10 @@ const page = env => env.PAGE.get(env.PAGE.idFromName('page'));
 export class SiteDoor extends WorkerEntrypoint {
   fetch(req) {
     let who = null; try { who = JSON.parse(req.headers.get('x-site-who')); } catch {}
-    if (who?.owner !== true) return new Response('Not here', { status: 403 });
-    return page(this.env).viaSite(req, { owner: true, fresh: who.fresh === true, freshAt: +who.freshAt || 0 });
+    if (who?.owner === true && !('person' in who)) return page(this.env).viaSite(req, { owner: true, fresh: who.fresh === true, freshAt: +who.freshAt || 0 });
+    // somebody the user let in over there (DOOR_PEOPLE): never with the word owner in any other form than false
+    if (who?.owner === false && typeof who.person === 'string' && typeof who.name === 'string') return page(this.env).viaSite(req, { owner: false, person: who.person, name: who.name, parts: Array.isArray(who.parts) ? who.parts.filter(p => typeof p === 'string').slice(0, 20) : [] });
+    return new Response('Not here', { status: 403 });
   }
 }
 export default { fetch: (req, env) => page(env).fetch(req) };
