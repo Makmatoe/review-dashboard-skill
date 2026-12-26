@@ -132,6 +132,13 @@ ROOM   what=files shows how much is in use, and every file with its size and the
   they said yes to and what is on hold), say in the question how many, how big and what they are, and put the names in `clears`. After the first answer is sent and taken:
   POST /api/ai/clear {"path": "questions/<name>"}. Files that something open still shows stay, and come back in `kept`. Nothing else removes files, and gone is gone.
 
+ANOTHER ADDRESS   the page can also stand on a path of a site the user already has, such as https://example.com/reviews, behind the login of that site. On Cloudflare: that worker binds
+  the entrypoint SiteDoor of this one, and passes on only the user's own requests for that path, unchanged except for the header X-Site-Who: {"owner":true,"fresh":true,"freshAt":<ms>}, which
+  it takes off everything a browser sends. Set PUBLIC_URL (the address of its own), DOOR_URL (the new one) and DOOR_CONFIRM ("/<script>.js <function>": asks for a new login check, gives true).
+  HOME_LINK ("https://example.com/ Start page") puts a button with those words in the top bar, for the user only.
+  AIs, invitations, the second person and pages with scripts of their own stay on the first address. Letting people in and keys need a login of the last ten minutes.
+  Every page of that other site can act as the user here, so it must never run scripts of others: a Content-Security-Policy without unsafe-inline on all its pages.
+
 MOVING IN   the user has an older page elsewhere: they tick "bring over my old page" when they let you in. For one day write_page takes moveIn: true on a path that
   does not exist yet, with every field as it was, also the user's own words, archived and state. The same again with ifVersion renews what you moved in, as long as the user has not touched it here. Move everything, compare the counts, then say on the page that it is complete.
 

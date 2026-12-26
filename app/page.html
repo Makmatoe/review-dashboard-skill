@@ -13,7 +13,7 @@ h1{font-size:clamp(30px,5vw,42px)}h2{font-size:26px}h3{font-size:22px}p{margin:0
 .in{max-width:1240px;margin:auto;padding-inline:max(2.5vw,14px)}
 header{background:var(--head) var(--thead,none);color:var(--onhead);border-bottom:1px solid var(--line);padding-block:18px}
 header .in{display:flex;align-items:center;gap:14px}
-header img{width:44px;height:44px;flex:none}
+header img{width:44px;height:44px;flex:none}#up{flex:none;display:inline-flex;align-items:center;min-height:46px;padding:9px 16px;border:1px solid var(--line);border-radius:10px;background:var(--btn);color:var(--text);font-weight:600;line-height:1.2;text-decoration:none}#up[hidden]{display:none}#up{margin-left:auto}#up:not([hidden])+button{margin-left:0}
 #count{font-size:18px;margin-top:3px}
 main{padding-block:22px 60px}
 #note{color:var(--soft)}#note:empty{display:none}
@@ -137,12 +137,12 @@ body[data-me] :is(#setup,#plan,#todo,#arch,#park,#miss-b,#miss){display:none!imp
 @media(max-width:999px){#cols,#close-list{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:820px){.top{grid-template-columns:120px minmax(0,1fr);align-items:start}.acts{grid-column:1/-1;display:flex;margin-top:6px}.acts>*{flex:1 1 0;padding-inline:8px}h3{font-size:20px}}
 @media(max-height:520px){article.open .q,article.open .send label{display:none}article.open :is(.top,.send){padding-block:5px}}
-@media(max-width:560px){#jump{gap:6px}#jump a{padding:4px 11px;font-size:15px}#jump b{font-size:17px}article.open .q{display:none}article.open h3{font-size:18px}article.open .acts>*{padding-inline:11px;font-size:15px}article.open .top{padding:8px 10px}#idea{grid-template-columns:minmax(0,1fr)}.send{gap:8px;padding:10px}.send>.go{max-width:10.5em;white-space:normal;line-height:1.2}.view{padding:0 4px}.top{grid-template-columns:92px minmax(0,1fr);gap:6px 12px}.row{grid-template-columns:minmax(0,1fr)}header img{width:34px;height:34px}header{padding-block:max(10px,env(safe-area-inset-top)) 10px}header .in:first-child{gap:10px}h1{font-size:25px}#count{font-size:15px;margin-top:1px}#jump{margin-top:8px}#jump .work{display:none}article:not(.open) .top:has(.pic img.logo){grid-template-columns:minmax(0,1fr)}.top>.pic:has(img.logo){display:none}.acts .tab{display:none}article.open .top{padding-top:max(8px,env(safe-area-inset-top))}article.open .send{padding-bottom:max(10px,env(safe-area-inset-bottom))}main{padding-top:16px}.partgrid .part>.chips button{flex:1 1 auto}}
+@media(max-width:560px){header .in:has(#up:not([hidden])){gap:8px}.in:has(#up:not([hidden]))>img{display:none}.in:has(#up:not([hidden])) h1{font-size:min(5.2vw,22px);white-space:nowrap}.in:has(#up:not([hidden]))>div{flex:1}#up{padding:9px 11px;font-size:15px}#up:not([hidden])+button{padding-inline:11px;font-size:15px}#jump{gap:6px}#jump a{padding:4px 11px;font-size:15px}#jump b{font-size:17px}article.open .q{display:none}article.open h3{font-size:18px}article.open .acts>*{padding-inline:11px;font-size:15px}article.open .top{padding:8px 10px}#idea{grid-template-columns:minmax(0,1fr)}.send{gap:8px;padding:10px}.send>.go{max-width:10.5em;white-space:normal;line-height:1.2}.view{padding:0 4px}.top{grid-template-columns:92px minmax(0,1fr);gap:6px 12px}.row{grid-template-columns:minmax(0,1fr)}header img{width:34px;height:34px}header{padding-block:max(10px,env(safe-area-inset-top)) 10px}header .in:first-child{gap:10px}h1{font-size:25px}#count{font-size:15px;margin-top:1px}#jump{margin-top:8px}#jump .work{display:none}article:not(.open) .top:has(.pic img.logo){grid-template-columns:minmax(0,1fr)}.top>.pic:has(img.logo){display:none}.acts .tab{display:none}article.open .top{padding-top:max(8px,env(safe-area-inset-top))}article.open .send{padding-bottom:max(10px,env(safe-area-inset-bottom))}main{padding-top:16px}.partgrid .part>.chips button{flex:1 1 auto}}
 /* while the keyboard is up the open review keeps to what is left of the screen, and the bar at the bottom makes room for the field you type in */
 article.open{height:var(--vh,auto);top:var(--vt,0)}html.typing #bar{display:none}html.typing article.open:not(:has(.send :focus)) .send{display:none}
 .zoomable{cursor:zoom-in}#zoom{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;background:var(--deep);overflow:auto;overscroll-behavior:contain}#zoom img{display:block;width:100%;height:100%;object-fit:contain;cursor:zoom-in}#zoom.big img{width:auto;height:auto;min-width:250vw;object-fit:fill;cursor:zoom-out}@media(min-width:900px){#zoom.big img{min-width:160vw}}#zoom button{position:fixed;z-index:1;right:max(14px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top))}
 </style></head><body>
-<header><div class="in"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke='%238291a8' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='9' width='36' height='30' rx='7'/%3E%3Cpath d='M15 24l6 6 12-12'/%3E%3C/svg%3E" alt=""><div><h1>Your reviews</h1><p id="count" role="status">Loading</p></div><button id="set-b" aria-haspopup="dialog" hidden>Settings</button></div><nav class="in" aria-label="On this page"><div id="jump" hidden></div></nav></header>
+<header><div class="in"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke='%238291a8' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='9' width='36' height='30' rx='7'/%3E%3Cpath d='M15 24l6 6 12-12'/%3E%3C/svg%3E" alt=""><div><h1>Your reviews</h1><p id="count" role="status">Loading</p></div><a id="up" hidden></a><button id="set-b" aria-haspopup="dialog" hidden>Settings</button></div><nav class="in" aria-label="On this page"><div id="jump" hidden></div></nav></header>
 <main class="in"><p id="note" role="status"></p>
 <section id="setup" role="dialog" aria-modal="true" aria-labelledby="set-h" hidden><div id="set-top"><h2 id="set-h">Settings</h2><button class="go" id="set-go">Done</button></div><div><p id="set-p"></p><p class="err" id="set-e" role="alert"></p>
 <details id="s-look"><summary><b>Look</b><span></span></summary><div class="set-in"><div class="looks" id="set-look" role="radiogroup" aria-label="Look"></div><div class="say"><label for="set-own">Want something else? Describe it and your AI makes it</label><textarea id="set-own" maxlength="2000"></textarea><button id="set-ask">Ask for this look</button></div></div></details>
@@ -171,15 +171,17 @@ article.open{height:var(--vh,auto);top:var(--vt,0)}html.typing #bar{display:none
 // questions/<id> (one-tap answers), subjects/<id> (the overview) and asks/<id> (what the owner tapped): see guide.txt
 // items/<id>: {title, question, url, thread, pic?, added, state: waiting|ready|sent|picked|done (ready = answered, in the mailbox, not sent), sentAt?, note?, result?, resultAt?}; how threads write it: guide.txt
 const $=s=>document.querySelector(s),W=$('#wait'),D=$('#done'),cards=new Map();
-const ME=document.body.dataset.me||'';let boss='',folk=[],first=true;
+const ME=document.body.dataset.me||'';
+// the page can also stand on a path of another site of the same user (guide.txt, ANOTHER ADDRESS). BASE = that path, HOME = the address of its own, where AIs, invitations and pages with scripts live
+const NONCE=document.currentScript?.nonce,BASE=document.body.dataset.base||'',HOME=document.body.dataset.home||location.origin,LS={getItem:k=>localStorage.getItem(BASE+k),setItem:(k,v)=>localStorage.setItem(BASE+k,v),removeItem:k=>localStorage.removeItem(BASE+k)};let boss='',folk=[],first=true;
 let db=null,comments=null,items=[],subs=[],asks=[],qs=[],overs=[],lap=[],tds=[],lapKey='',all=false,open=null;
 const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const text=(e,x)=>{x=String(x??'');if(e.textContent!==x)e.textContent=x};
-const link=u=>{try{const x=new URL(u,location.origin);return x.protocol==='https:'&&!x.username||x.origin===location.origin&&x.pathname.startsWith('/file/')?x.href:null}catch{return null}},page=u=>u?link(u):null,ours=u=>{const l=page(u);return l&&new URL(l).origin===location.origin?new URL(l).pathname.slice(6):''}
+const ours=u=>{try{const x=new URL(u,HOME);return u&&x.origin===HOME&&x.pathname.startsWith('/file/')?x.pathname.slice(6):''}catch{return ''}},link=u=>{try{if(ours(u)){const x=new URL(u,HOME);return location.origin+BASE+x.pathname+x.search+x.hash}const x=new URL(u,HOME);return x.protocol==='https:'&&!x.username?x.href:null}catch{return null}},page=u=>u?link(u):null
 const asset=page,parts=it=>Array.isArray(it.parts)?it.parts:[];
 const ago=t=>{const m=Math.max(0,Math.round((Date.now()-Date.parse(t))/6e4));return isNaN(m)?'':m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+(m<90?' hour ago':' hours ago'):Math.round(m/1440)+(m<2160?' day ago':' days ago')};
-const keep=(id,v)=>{try{v?localStorage.setItem('note-'+id,v):localStorage.removeItem('note-'+id)}catch{}};
-const kept=id=>{try{return localStorage.getItem('note-'+id)||''}catch{return ''}};
+const keep=(id,v)=>{try{v?LS.setItem('note-'+id,v):LS.removeItem('note-'+id)}catch{}};
+const kept=id=>{try{return LS.getItem('note-'+id)||''}catch{return ''}};
 
 // an empty review may go too, but the button says so
 const bare=c=>!c.t.value.trim()&&!picked({parts:c.it.parts,picks:c.picks||c.it.picks});
@@ -222,8 +224,8 @@ function fill(c){const it=c.it;showSays(c,it);also(c,it,'items');text(c.h,it.tit
 const others=on=>{document.documentElement.classList.toggle('lock',on);document.querySelector('header').inert=on;for(const e of W.children)e.inert=on&&!e.classList.contains('open');for(let n=W;n.tagName!=='MAIN';n=n.parentElement)for(const e of n.parentElement.children)if(e!==n)e.inert=on};
 async function shut(c){c.view.hidden=true;c.far?.end();if(open===c)others(false);c.el.classList.remove('open');text(c.b,'Open');if(open===c){open=null;stay(null);gone('review')}c.view.replaceChildren();c.frame=null}
 // a new version of this page reloads it: the review that was open opens again, at the same height
-const stay=c=>{try{c?localStorage.setItem('open',JSON.stringify({id:c.it.id,at:Date.now(),y:c.view.firstElementChild?.scrollTop||0})):localStorage.removeItem('open')}catch{}};
-let before=null;try{const o=JSON.parse(localStorage.getItem('open')||'null');if(o&&Date.now()-o.at<30000)before=o;else localStorage.removeItem('open')}catch{}
+const stay=c=>{try{c?LS.setItem('open',JSON.stringify({id:c.it.id,at:Date.now(),y:c.view.firstElementChild?.scrollTop||0})):LS.removeItem('open')}catch{}};
+let before=null;try{const o=JSON.parse(LS.getItem('open')||'null');if(o&&Date.now()-o.at<30000)before=o;else LS.removeItem('open')}catch{}
 setInterval(()=>{if(open)stay(open)},2000);
 async function again(){const o=before;before=null;const c=cards.get(o.id);if(!c||open)return;await toggle(c);const v=c.view.firstElementChild,end=Date.now()+5000;let mine=true;
  for(const n of ['wheel','pointerdown','keydown','touchstart'])v?.addEventListener(n,()=>{mine=false},{once:true,passive:true});
@@ -234,7 +236,7 @@ async function toggle(c){
  open=c;stay(c);c.el.hidden=false;c.el.classList.remove('next');c.el.classList.add('open');c.view.hidden=false;text(c.b,'Close');
  const box=mk('div');c.picks=null;c.ones=[];c.shown=undefined;c.frame=null;refill(c);
  others(true);c.b.focus({preventScroll:true});enter('review');
- if(parts(c.it).length)box.append(...sheet(c));else{const f=mk('iframe');f.title=c.it.title;f.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');c.frame=f;f.src='/file/'+ours(c.it.url);box.classList.add('framed');box.append(f)}
+ if(parts(c.it).length)box.append(...sheet(c));else{const f=mk('iframe');f.title=c.it.title;f.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');c.frame=f;f.src=BASE+'/file/'+ours(c.it.url);box.classList.add('framed');box.append(f)}
  if(open===c)c.view.append(box)}
 // parts: [{id, title, text, image | video | audio, options, remark}]; every tap is saved at once, so nothing is lost before Put in mailbox
 function keepPicks(c,wait){clearTimeout(c.later);c.later=setTimeout(()=>db.doc('items/'+c.it.id).update({picks:c.picks}).then(()=>text(c.e,'')).catch(()=>text(c.e,'Not saved. Check your connection.')),wait)}
@@ -261,6 +263,8 @@ function zoom(src,alt){let d=$('#zoom');if(!d){d=mk('dialog');d.id='zoom';d.appe
 // the back button or back gesture of a phone closes what lies on top, not the whole page
 const layers=[],shutBy={zoom:()=>$('#zoom').close(),review:()=>open&&shut(open).then(draw),settings:()=>closeSetup()};
 const enter=n=>{if(layers.includes(n))return;layers.push(n);try{history.pushState({n:layers.length},'')}catch{}},leave=n=>{if(layers.at(-1)===n)history.back();else shutBy[n]?.()},gone=n=>{const i=layers.lastIndexOf(n);if(i<0)return;layers.splice(i,1);skip++;history.back()};let skip=0;
+// a reload while something was open leaves its steps in the browser's history, and then Back seems to do nothing: go back to the first step
+if(history.state?.n){skip++;history.go(-history.state.n)}
 addEventListener('popstate',()=>{if(skip){skip--;return}const n=layers.pop();if(n)shutBy[n]()});
 // a page from this site runs apart in its frame. It says {review:'ready'}, gets {review:'saved', picks, last}, and hands over {review:'picks', picks:{id:{pick,note}}}
 addEventListener('message',e=>{const c=open,d=e.data;if(!c?.frame||e.source!==c.frame.contentWindow)return;if(d?.review==='ready')e.source.postMessage({review:'saved',picks:c.picks||c.it.picks||{},last:c.it.last||null},'*');
@@ -268,7 +272,9 @@ addEventListener('message',e=>{const c=open,d=e.data;if(!c?.frame||e.source!==c.
  if(d?.review==='picks'&&d.picks&&typeof d.picks==='object'&&JSON.stringify(d.picks).length<60000){c.picks={...(c.it.picks||{}),...(c.picks||{}),...d.picks};sayPut(c);keepPicks(c,300)}});
 // Send goes to the site, and the site wakes the AIs the answers are for
 let ais=[];const aiName=id=>ais.find(a=>a.id===id)?.name||'',them=()=>ais.length===1?ais[0].name:ais.length?'Your AIs':'Your AI';
-const api=async(path,body)=>{const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(r.status===401){location.reload();throw Error('Log in again')}const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(d.error||'Failed'),{status:r.status});return d};
+// on a shared address, people and keys ask for a new login check of that site: data-confirm = "<script> <function>", and that function gives true
+const itsYou=async()=>{const [src,name]=(document.body.dataset.confirm||'').split(' ');if(!name)return false;try{if(!window[name])await new Promise((ok,no)=>{const s=mk('script');s.nonce=NONCE;s.src=src;s.onload=ok;s.onerror=no;document.head.append(s)});return !!await window[name]()}catch{return false}};
+const api=async(path,body,again)=>{const r=await fetch(BASE+path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});if(r.status===401){location.reload();throw Error('Log in again')}const d=await r.json().catch(()=>({}));if(d.confirm&&!again&&await itsYou())return api(path,body,true);if(!r.ok)throw Object.assign(Error(d.error||'Failed'),{status:r.status});return d};
 // An answer is saved at once with state "ready". Only the button at the bottom sends the mailbox, so many answers wake Claude one time.
 // "was" keeps what a new answer replaces, for when it is taken out again.
 const ready=(col,x,data)=>db.doc(col+'/'+x.id).update({...data,state:'ready',readyAt:new Date().toISOString(),was:{note:x.note||'',answer:x.answer||''}});
@@ -655,13 +661,13 @@ const LOOKS={calm:['Calm',{},{bg:'#12161e',panel:'#1b212c',deep:'#0e1219',line:'
 const CHECKS=[['none','Only when I press Send','Uses the least. Work that gets stuck shows up later.'],['few','A few times a day','Good for most people.'],['hour','Every hour','For busy days.'],['live','All the time','Finds stuck work fastest and uses the most.']],NOTIFY=[['stuck','Only when work is stuck',''],['all','Whenever something waits for you',''],['never','Never','You look here yourself.']];
 const dark=matchMedia('(prefers-color-scheme:dark)'),varsOf=l=>{const L=all_looks()[l]||LOOKS.calm;return {...L[1],...(L[2]&&dark.matches?L[2]:{})}},NAME=/^[a-z]{1,8}$/;
 // a texture is a small picture on this site and its size: "/file/look/dots.png 28px"
-const paint=(e,v)=>{for(const k of [...e.style])if(k.startsWith('--')&&!/^--c\d$/.test(k))e.style.removeProperty(k);for(const [k,x] of Object.entries(v))if(/^t[a-z]+$/.test(k)&&k!=='text'){const m=/^(\/file\/[\w./-]+) (\d{1,3})px$/.exec(x);if(m)e.style.setProperty('--'+k,`url("${m[1]}") 0 0/${m[2]}px`)}else if(NAME.test(k)&&!/[;{}]|url\(/i.test(x))e.style.setProperty('--'+k,String(x))};
+const paint=(e,v)=>{for(const k of [...e.style])if(k.startsWith('--')&&!/^--c\d$/.test(k))e.style.removeProperty(k);for(const [k,x] of Object.entries(v))if(/^t[a-z]+$/.test(k)&&k!=='text'){const m=/^(\/file\/[\w./-]+) (\d{1,3})px$/.exec(x);if(m)e.style.setProperty('--'+k,`url("${BASE+m[1]}") 0 0/${m[2]}px`)}else if(NAME.test(k)&&!/[;{}]|url\(/i.test(x))e.style.setProperty('--'+k,String(x))};
 const font=v=>{for(const f of [v.fh,v.fb]){const n=/^"([\w ]+)"/.exec(f||'')?.[1];if(!n||document.querySelector(`link[data-f="${n}"]`))continue;const l=mk('link');l.rel='stylesheet';l.dataset.f=n;l.href='https://fonts.googleapis.com/css2?family='+n.replace(/ /g,'+')+(n==='Archivo Black'?'':':wght@400;500;600;700')+'&display=swap';document.head.append(l)}};
 // looks an AI made for this user stand in setup.looks: [{id,name,vars}], next to the ones above
 const HEAD=$('header img').src,all_looks=()=>({...LOOKS,...Object.fromEntries((Array.isArray(setup.looks)?setup.looks:[]).filter(l=>l?.id&&l.vars).map(l=>[l.id,[String(l.name||l.id),l.vars]]))}),lookNow=()=>all_looks()[setup.look]?setup.look:'calm';
 function dress(){const l=lookNow(),v=varsOf(l);paint(document.documentElement,v);document.documentElement.style.colorScheme=v.scheme||(l==='calm'?'light dark':l==='night'?'dark':'light');font({fh:'"Figtree"',...v});$('meta[name=theme-color]').content=getComputedStyle(document.documentElement).getPropertyValue('--head').trim()||'#1c2244';const g=v.logo&&page(v.logo)||HEAD,h=$('header img');if(h.src!==g)h.src=g}
 dark.addEventListener('change',()=>dress());
-function applySetup(s){const first=!Object.keys(setup).length;setup=s||{};try{localStorage.setItem('setup',JSON.stringify(setup))}catch{}
+function applySetup(s){const first=!Object.keys(setup).length;setup=s||{};try{LS.setItem('setup',JSON.stringify(setup))}catch{}
  try{LANG=setup.lang?new Intl.Locale(setup.lang).toString():'en-GB'}catch{LANG='en-GB'}document.documentElement.lang=LANG.slice(0,2);
  for(const k in KINDS)delete KINDS[k];hidden=new Set();for(const k of Array.isArray(setup.kinds)?setup.kinds:[])if(k?.id&&k.name){KINDS[k.id]=String(k.name);if(k.on===false)hidden.add(k.id)}
  (setup.kinds||[]).slice(0,8).forEach((k,i)=>{/^#[0-9a-f]{6}$/i.test(k.color||'')?document.documentElement.style.setProperty('--c'+i,k.color):document.documentElement.style.removeProperty('--c'+i)});
@@ -687,7 +693,7 @@ $('#set-add').onclick=async()=>{const v=$('#set-more').value.trim();if(!v)return
 const HOW={'add-claude':[['Open the connectors of Claude','https://claude.ai/customize/connectors'],['Choose Add custom connector, name it Reviews and paste this address:'],['Press Connect, and press Let it in on the page that opens.']],'add-gpt':[['Open the plugins of ChatGPT on a computer','https://chatgpt.com/plugins'],['Choose Add custom MCP server and paste this address:'],['Choose OAuth to log in, and press Let it in on the page that opens.']]};
 for(const id in HOW)$('#'+id).onclick=()=>{const h=$('#set-how'),same=!h.hidden&&h.dataset.of===id;h.hidden=same;h.dataset.of=id;h.querySelector('ol').replaceChildren(...HOW[id].map(([t,u])=>{const l=mk('li');if(u){const a=mk('a','',t);a.href=u;a.target='_blank';a.rel='noopener';l.append(a)}else l.textContent=t;return l}))};
 let asked=false;const setupIn=s=>{applySetup(s);if(!asked){asked=true;if(!s||!s.state||s.state==='waiting')openSetup(true);else{$('#set-b').hidden=false;if(wakeUrl)setTimeout(()=>{openSetup();$('#s-who').open=true})}}settings()};
-try{const s=JSON.parse(localStorage.getItem('setup')||'null');s?applySetup(s):dress()}catch{dress()}
+try{const s=JSON.parse(LS.getItem('setup')||'null');s?applySetup(s):dress()}catch{dress()}
 
 // the site's own storage, in the shape the rest of this page uses: read everything that changed every few seconds, write only the fields that change
 const subsOn={},docsOn={},cache={};let atSeq=-1,pulling=null;
@@ -717,12 +723,12 @@ function folks(){const L=$('#folk-l');$('#folk-c').setAttribute('aria-checked',f
 $('#folk-add').onclick=async()=>{const i=$('#folk-n'),b=$('#folk-add'),name=i.value.trim();if(!name){i.focus();return}b.disabled=true;text($('#folk-e'),'');try{const {link}=await api('/api/people',{add:name});i.value='';newLink(name,link);await pull()}catch(e){text($('#folk-e'),e.message)}b.disabled=false};
 // somebody else's page: the same reviews, without what belongs to the owner
 function welcome(me){text($('#set-b'),'Log out');$('#set-b').hidden=false;$('#set-b').onclick=()=>$('#set-out').click();text($('#idea label'),'Want something made or changed?');$('#idea-t').placeholder='What you want, and why it makes it better';const p=mk('p','s',me.check?`${me.boss} looks at what you send first. You see here what happens with it.`:`Small things are made right away. Big or new directions go to ${me.boss} first.`);p.style.gridColumn='1/-1';$('#idea').append(p);text($('#sent h2'),'Decided and made')}
-text($('#set-url'),location.origin+'/mcp');$('#set-copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+'/mcp');text($('#set-copy'),'Copied')}catch{getSelection().selectAllChildren($('#set-url'))}setTimeout(()=>text($('#set-copy'),'Copy'),3000)};
+text($('#set-url'),HOME+'/mcp');$('#set-copy').onclick=async()=>{try{await navigator.clipboard.writeText(HOME+'/mcp');text($('#set-copy'),'Copied')}catch{getSelection().selectAllChildren($('#set-url'))}setTimeout(()=>text($('#set-copy'),'Copy'),3000)};
 // the keyboard of a phone: the open review gets the part of the screen that is left, with the field in the middle of it
 {const v=window.visualViewport,R=document.documentElement,touch=matchMedia('(pointer:coarse)'),field=()=>{const a=document.activeElement;return a?.matches?.('textarea,input:not([type=checkbox]),iframe')?a:null};let most=innerHeight,wide=innerWidth;
 const fit=()=>{const h=v?v.height*(v.scale||1):innerHeight;if(v&&v.scale>1.05)return;if(innerWidth!==wide){wide=innerWidth;most=0}most=Math.max(most,innerHeight);const up=touch.matches&&!!field()&&h<most*.8;R.classList.toggle('typing',up);if(up&&v&&innerHeight-v.height>60){R.style.setProperty('--vh',v.height+'px');R.style.setProperty('--vt',v.offsetTop+'px')}else{R.style.removeProperty('--vh');R.style.removeProperty('--vt')}const a=up&&field();if(a&&a.tagName!=='IFRAME')a.scrollIntoView({block:'center'})};
 v?.addEventListener('resize',fit);addEventListener('resize',fit);addEventListener('focusin',()=>setTimeout(fit,350));addEventListener('focusout',()=>setTimeout(fit,50));}
-$('#set-out').onclick=async()=>{try{for(const k of Object.keys(localStorage))if(ME)localStorage.removeItem(k)}catch{}await fetch('/logout',{method:'POST'}).catch(()=>{});location.reload()};people();
+{const [u,...w]=(document.body.dataset.up||'').split(' ');if(u&&!ME){$('#up').href=u;text($('#up'),w.join(' '));$('#up').hidden=false}}$('#set-out').hidden=!!BASE;$('#set-out').onclick=async()=>{try{for(const k of Object.keys(localStorage))if(ME)localStorage.removeItem(k)}catch{}await fetch('/logout',{method:'POST'}).catch(()=>{});location.reload()};people();
 
 (async()=>{
  const slow=setTimeout(()=>text($('#note'),'Still loading your list.'),10000);
