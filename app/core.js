@@ -387,7 +387,7 @@ export function createApp(host) {
     // on the home screen of a phone: its own name and icon, without the bars of the browser. Nothing about the user is in here.
     if (path === '/icon.png') { const s = doc('setup/page') || {}, i = s.looks?.find?.(l => l?.id === s.look)?.vars?.icon; if (/^\/file\/[\w/-]+\.png$/.test(i || '') && sql('SELECT 1 AS x FROM files WHERE name=? LIMIT 1', i.slice(6)).length) return file(i.slice(6), req); return new Response(Uint8Array.from(atob(ICON), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/png' } }); }
     if (path === '/app.json') { const s = doc('setup/page') || {}, v = s.looks?.find?.(l => l?.id === s.look)?.vars || {}, c = x => /^#[0-9a-f]{6}$/i.test(x || '') ? x : undefined; return json({ name: 'Your reviews', short_name: 'Reviews', id: (via?.path || '') + '/', start_url: (via?.path || '') + '/', display: 'standalone', background_color: c(v.bg), theme_color: c(v.head) || c(v.bg), icons: [{ src: (via?.path || '') + '/icon.png', sizes: 'any', type: 'image/png', purpose: 'any' }] }); }
-    if (path === '/guide') return new Response(host.guide, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    const guide = () => new Response(host.guide, { headers: { 'content-type': 'text/plain; charset=utf-8' } }); if (path === '/guide' && !env.QUIET) return guide();
 
     // an AI registers, trades its code for access, and asks for access without a browser
     if (path === '/oauth/register' && method === 'POST') { const d = await req.json().catch(() => ({})), uris = (Array.isArray(d.redirect_uris) ? d.redirect_uris : []).filter(u => typeof u === 'string' && u.length < 500 && /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/])/.test(u)); if (!uris.length) return json({ error: 'invalid_redirect_uri' }, 400);
@@ -405,9 +405,10 @@ export function createApp(host) {
 
     // an AI with access
     const bearer = /^Bearer (.+)$/i.exec(req.headers.get('authorization') || '')?.[1], who = !via && bearer && await look('access', bearer), ai = who && ais()[who.ai] ? who.ai : null;
+    if (path === '/guide' && ai) return guide();
     if (path === '/mcp') { if (from && ![origin, 'https://claude.ai', 'https://chatgpt.com'].includes(from)) return json({ error: 'Unknown origin' }, 403);
       if (!ai) return json({ error: 'invalid_token' }, 401, { 'www-authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource", scope="page"` }); if (method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } }); seen(ai); return mcp(req, ai); }
-    if (path.startsWith('/api/ai/')) { if (!ai) no(401, 'No access. Ask for it with POST /api/pair {"name": "Claude"}.'); seen(ai); const body = async () => req.json().catch(() => no(400, 'Send JSON.')), t = path.slice(8);
+    if (path.startsWith('/api/ai/')) { if (!ai) no(401, env.QUIET ? 'No access.' : 'No access. Ask for it with POST /api/pair {"name": "Claude"}.'); seen(ai); const body = async () => req.json().catch(() => no(400, 'Send JSON.')), t = path.slice(8);
       if (t === 'read') return json(read(ai, url.searchParams.get('what') || 'inbox')); if (t === 'take' && method === 'POST') return json(take(ai, (await body()).paths)); if (t === 'write' && method === 'POST') return json({ written: aiWrite(ai, (await body()).ops) });
       if (t.startsWith('file/') && method === 'PUT') return json(addFile(ai, decodeURIComponent(t.slice(5)), new Uint8Array(await req.arrayBuffer())));
       if (t === 'clear' && method === 'POST') return json(clear(ai, (await body()).path));
@@ -446,6 +447,7 @@ export function createApp(host) {
     if (path.startsWith('/file/')) { if (!me && !ai) no(401, 'Log in first.'); if (me && path.endsWith('.html')) return go(`/peek/${await mint('peek', {}, 12 * 36e5)}/${path.slice(6)}`); return file(decodeURIComponent(path.slice(6)), req); }
     if (!me) { if (path.startsWith('/api/')) no(401, 'Log in again.'); return html(/(?:^|;\s*)rw=person/.test(req.headers.get('cookie') || '') && path === '/' && url.search !== '?owner' ? personDoor().replace('</main>', '<p style="margin:10px 0 0"><a href="/?owner" style="color:inherit">This is my own page</a></p></main>') : door(path + url.search), 401); }
     if (path === '/') { const r = main('', via); if (!via && !await look('known', knownBy(req))) r.headers.append('set-cookie', await stamp(url)); return r; }
+    if (path === '/guide') return guide();
     if (path === '/logout' && method === 'POST') { drop(me.hash); return go('/', { 'set-cookie': 'rv=; Path=/; Max-Age=0' }); }
     if (path === '/pair') { const code = url.searchParams.get('code')?.toUpperCase(), p = await look('pair', code); if (!p || p.ai || p.no) return html(small('This request ended', '<h1>This request ended</h1><p>Ask the AI to start again.</p>'), 404); if (method !== 'POST') return html(allow(p.name, p.code, [], 'It asked from outside the browser, and it stays connected until you take its access away.'));
       const f = Object.fromEntries(new URLSearchParams(await req.text())), yes = f.ok === 'yes'; const { hash, ...rest } = p; await mint('pair', yes ? { ...rest, ai: addAi((f.name || family(p.name)).trim(), f.move) } : { ...rest, no: true }, DAY, p.code); return html(small('Done', yes ? '<h1>It is in</h1><p>You can go back to the AI now. This tab can close.</p>' : '<h1>Not let in</h1><p>Nothing changed. This tab can close.</p>')); }

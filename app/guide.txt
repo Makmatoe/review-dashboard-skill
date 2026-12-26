@@ -139,6 +139,8 @@ ANOTHER ADDRESS   the page can also stand on a path of a site the user already h
   AIs, invitations, the second person and pages with scripts of their own stay on the first address. Letting people in and keys need a login of the last ten minutes.
   Every page of that other site can act as the user here, so it must never run scripts of others: a Content-Security-Policy without unsafe-inline on all its pages.
 
+QUIET   set QUIET to "yes" where the site is hosted, and a stranger gets nothing but the login page: this guide then needs a login or a key, and refusals explain nothing.
+
 MOVING IN   the user has an older page elsewhere: they tick "bring over my old page" when they let you in. For one day write_page takes moveIn: true on a path that
   does not exist yet, with every field as it was, also the user's own words, archived and state. The same again with ifVersion renews what you moved in, as long as the user has not touched it here. Move everything, compare the counts, then say on the page that it is complete.
 
