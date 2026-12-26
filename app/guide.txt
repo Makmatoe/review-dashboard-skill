@@ -124,7 +124,7 @@ setup/page         the user's choices, the look at the first opening, the rest u
   May not exist yet: then you may create it once with name, kinds (3 to 8 that fit this user's work, on: true) and a look, so the first opening fits them. The user still chooses.
   `own` came back: add a look to `looks` and set `look` to it (keep `own` as it is). vars: bg, panel, deep, line, text, soft, accent, on (text on accent), hot, head, onhead, btn, field, fline, sel, onsel, ok, bad (colors),
   round (such as 14px), fh and fb (fonts, such as "\"Fredoka\",sans-serif", from Google Fonts), hw (weight of titles), scheme: light | dark,
-  logo ("/file/look/logo.svg"), icon ("/file/look/icon.png", a full square of 512 px: the icon on the home screen of a phone), textures as "/file/look/dots.png 28px": tbg, thead, tpanel, tbtn, tgo. Text needs a contrast of 4.5 on its background. Then set state done with a result.
+  logo ("/file/look/logo.svg"), icon ("/file/look/icon.png", a full square of 512 px: the icon on the home screen of a phone), textures as "/file/look/dots.png 28px": tbg, thead, tpanel, tbtn, tgo. Optional, also for the login page: card and headline (border of a card, line under the top bar; "transparent" = none), ledge and goledge (a hard edge under buttons and under the main button). Text needs a contrast of 4.5 on its background. Then set state done with a result.
   notify: stuck = write to the user outside the page only when something is really stuck; all = for everything new that waits for them; never = only here.
 
 ROOM   what=files shows how much is in use, and every file with its size and the documents that name it. From six tenths full the inbox carries `storage` with a warning, and at nine
@@ -136,10 +136,13 @@ ANOTHER ADDRESS   the page can also stand on a path of a site the user already h
   the entrypoint SiteDoor of this one, and passes on only the user's own requests for that path, unchanged except for the header X-Site-Who: {"owner":true,"fresh":true,"freshAt":<ms>}, which
   it takes off everything a browser sends. Set PUBLIC_URL (the address of its own), DOOR_URL (the new one) and DOOR_CONFIRM ("/<script>.js <function>": asks for a new login check, gives true).
   HOME_LINK ("https://example.com/ Start page") puts a button with those words in the top bar, for the user only.
+  SITE_NAV ("My *site* https://example.com/ | Start https://example.com/start | Reviews .") puts the site's name and a menu there instead: first the name (between * = accent colour), then its pages; . is this page.
   AIs, invitations, the second person and pages with scripts of their own stay on the first address. Letting people in and keys need a login of the last ten minutes.
   Every page of that other site can act as the user here, so it must never run scripts of others: a Content-Security-Policy without unsafe-inline on all its pages.
 
 QUIET   set QUIET to "yes" where the site is hosted, and a stranger gets nothing but the login page: this guide then needs a login or a key, and refusals explain nothing.
+        Nobody can ask for access with /api/pair either, and through a login only Claude, ChatGPT and programs on the user's own computer can: a stranger could send the user a
+        link that lets them in at one tap. A script gets its key from the user, with Copy a key.
 
 MOVING IN   the user has an older page elsewhere: they tick "bring over my old page" when they let you in. For one day write_page takes moveIn: true on a path that
   does not exist yet, with every field as it was, also the user's own words, archived and state. The same again with ifVersion renews what you moved in, as long as the user has not touched it here. Move everything, compare the counts, then say on the page that it is complete.
