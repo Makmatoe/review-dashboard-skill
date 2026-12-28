@@ -98,7 +98,7 @@ todos/<name>       a small job only the user can do. Never invent one.
 
   ring: "<time>"   only for something that closes by itself within minutes, such as a request the user must allow on their phone. The user gets a message outside the page at once and again
           every two minutes (phones mute what comes faster), until they answer, you set it done, or that time (at most 15 minutes ahead) has passed; then the last message says it closed, without a sound. Needs url: the exact page where they do it.
-          Write it just before you ask, and set state done with a result right after the answer, so it stops. Never to hurry an ordinary answer, and it never answers for the user.
+          Write it just before you ask, and set state done with a result right after the answer, so it stops. The user can stop it themselves where it rings: then the site sets it done with "You stopped the alarm." That is no answer and no yes; look whether they did it. Never to hurry an ordinary answer, and it never answers for the user.
 
 subjects/<name>    one piece of work, in the user's words
   title, now (where it stands), next (what comes next), group: now | could | next | paused | done, order,

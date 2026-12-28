@@ -160,8 +160,10 @@ export function createApp(host) {
     for (const id of new Set([...Object.keys(was), ...open.keys()])) {
       const d = open.get(id), w = was[id], left = d ? Date.parse(d.ring) - Date.now() : 0, same = w?.ring === d?.ring;
       if (d && (same && w.closed || !w && left < -RING_MAX)) { if (w) next[id] = w; continue; }
-      const say = d ? { id, title: d.title, why: d.why || '', url: d.url, minutes: Math.max(0, Math.ceil(left / 6e4)), closed: left <= 0 } : { id, over: true };
-      let ok = false; try { ok = await tell(say) !== false; } catch (e) { console.error(e?.stack || e); }
+      const say = d ? { id, title: d.title, why: d.why || '', url: d.url, ring: d.ring, minutes: Math.max(0, Math.ceil(left / 6e4)), closed: left <= 0 } : { id, over: true };
+      let ok = false, off = false; try { const a = await tell(say); ok = a !== false; off = a === 'stopped'; } catch (e) { console.error(e?.stack || e); }
+      // the user stopped it where it rang: this todo is over. Written anew meanwhile: that one rings on its own
+      if (d && off) { const c = doc(id); if (c?.ring === d.ring && c.state === 'waiting') save(id, { ...c, state: 'done', result: 'You stopped the alarm.', resultAt: iso() }, 'user'); next[id] = { ring: '', tries: 0 }; soon = 1000; continue; }
       const late = (w?.tries || 0) >= 5; // nobody can be reached: stop trying
       if (!d) { if (!ok && !late) { next[id] = { ...w, ring: '', tries: (w?.tries || 0) + 1 }; soon = 6e4; } continue; }
       const closed = left <= 0 && (ok || late); next[id] = { ring: d.ring, closed, tries: ok || !same ? 0 : (w.tries || 0) + 1 };
