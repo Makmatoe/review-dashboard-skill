@@ -96,6 +96,10 @@ todos/<name>       a small job only the user can do. Never invent one.
   title, why (one line), steps (at most 4 short ones), minutes, url (the exact page they need), path (a file on their computer), copy (text to paste), by (a real deadline),
   when (words), subject.   Comes back as answer Done, Not now or Your words, + note. Check that it really worked before you set it done.
 
+  ring: "<time>"   only for something that closes by itself within minutes, such as a request the user must allow on their phone. The user gets a message outside the page at once and again
+          every two minutes (phones mute what comes faster), until they answer, you set it done, or that time (at most 15 minutes ahead) has passed; then the last message says it closed, without a sound. Needs url: the exact page where they do it.
+          Write it just before you ask, and set state done with a result right after the answer, so it stops. Never to hurry an ordinary answer, and it never answers for the user.
+
 subjects/<name>    one piece of work, in the user's words
   title, now (where it stands), next (what comes next), group: now | could | next | paused | done, order,
   waits      only when it really can't start, finishes "Waits for ...". `next` without `waits` is shown as "Can start now".
@@ -108,7 +112,9 @@ live/<subject>     your last real sign of life; the site adds who and when
   state: working | waiting | stopped | done (this part is finished; with `on` it says what comes first now), on ("the printer's price": other work or someone else it waits for), until + doing (work that goes on without you, at most three hours ahead)
   seen       only when you report for work that is not your own: when that work was last really active. Without it the sign counts as now.
   Needs no ifVersion, and replaces the whole sign. Waits for the user? Only state waiting, without `on`: the page finds the question, review or todo itself.
-  Write "working" when you start and every half hour while it goes on, and something else when you stop. After 40 minutes without a sign the page says so by itself.
+  Write "working" when you start, and ALWAYS something else when you stop: done, or waiting with `on`. No repeating in between: the page keeps it under "Being worked on" and shows how
+  long ago the last sign was. Everything you write on that subject counts as a sign. After 12 hours without any it moves to "Quiet or waiting" by itself.
+  The user sees open only what is being worked on and what waits for them; every other group is one closed line with a number.
   A subject on which nobody works is free: pick it up, whoever wrote it. Another AI that is working on it stops you from taking over. takeOver: true only when the user asked for it or the other one stopped.
 
 pairs/<name>       two pieces of work that get in each other's way

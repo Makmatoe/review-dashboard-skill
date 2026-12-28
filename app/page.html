@@ -72,7 +72,7 @@ section{scroll-margin-top:12px}
 .head p{color:var(--soft);font-size:15px}
 #cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
 .col{background:var(--panel) var(--tpanel,none);border:1px solid var(--card,var(--line));border-radius:var(--round);padding:14px 12px 12px}
-.col>h3{margin-bottom:4px}#g-done,#g-paused{grid-column:1/-1}
+.col>h3{margin-bottom:4px}#cols .col{grid-column:1/-1}.col.fo{padding:4px 12px;background:none;border-color:var(--line)}.col.fo:not(.shut){padding-bottom:12px}.col.fo>h3{margin:0}.col.fo>h3>.act{margin:0;width:100%;text-align:left;background:none;border:0;box-shadow:none;padding-inline:0;font:600 16px/1.3 var(--fb);color:var(--soft)}.col.shut>.sub{display:none!important}#cols .col.fo+.col.fo{margin-top:-6px}
 .k0{--c:var(--c0,oklch(var(--kl) var(--kc) 50))}.k1{--c:var(--c1,oklch(var(--kl) var(--kc) 300))}.k2{--c:var(--c2,oklch(var(--kl) var(--kc) 215))}.k3{--c:var(--c3,oklch(var(--kl) var(--kc) 355))}.k4{--c:var(--c4,oklch(var(--kl) var(--kc) 145))}.k5{--c:var(--c5,oklch(var(--kl) var(--kc) 95))}.k6{--c:var(--c6,oklch(var(--kl) var(--kc) 262))}.k7{--c:var(--c7,oklch(var(--kl) var(--kc) 25))}
 .sub{margin:7px 0 0;border-radius:14px;border:1px solid color-mix(in srgb,var(--c,var(--fline)) 55%,transparent);background:color-mix(in srgb,var(--c,var(--fline)) 9%,var(--panel))}.sub[hidden]{display:none}
 .kind{display:flex;align-items:center;gap:8px;margin-bottom:5px;font-size:14px;font-weight:600;color:var(--c)}
@@ -184,7 +184,7 @@ const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=nu
 const text=(e,x)=>{x=String(x??'');if(e.textContent!==x)e.textContent=x};
 const ours=u=>{try{const x=new URL(u,HOME);return u&&x.origin===HOME&&x.pathname.startsWith('/file/')?x.pathname.slice(6):''}catch{return ''}},link=u=>{try{if(ours(u)){const x=new URL(u,HOME);return location.origin+BASE+x.pathname+x.search+x.hash}const x=new URL(u,HOME);return x.protocol==='https:'&&!x.username?x.href:null}catch{return null}},page=u=>u?link(u):null
 const asset=page,parts=it=>Array.isArray(it.parts)?it.parts:[];
-const ago=t=>{const m=Math.max(0,Math.round((Date.now()-Date.parse(t))/6e4));return isNaN(m)?'':m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+(m<90?' hour ago':' hours ago'):Math.round(m/1440)+(m<2160?' day ago':' days ago')};
+const ago=t=>{const m=Math.max(0,Math.round((Date.now()-new Date(t))/6e4));return isNaN(m)?'':m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+(m<90?' hour ago':' hours ago'):Math.round(m/1440)+(m<2160?' day ago':' days ago')};
 const keep=(id,v)=>{try{v?LS.setItem('note-'+id,v):LS.removeItem('note-'+id)}catch{}};
 const kept=id=>{try{return LS.getItem('note-'+id)||''}catch{return ''}};
 
@@ -345,11 +345,10 @@ const GROUPS={
  // not a value of group: work in `now` that nobody is really working on at this moment (see live)
  you:['Waits for you',['Decide this yourself and tell me what you chose','Explain it in other words','Show me what you have so far','Pause it']],
  quiet:['Quiet or waiting',['Pick it up again','Why is it standing still?','Show me what you have so far','Give me options to pick from','Pause it']],
- built:['Finished, waits for the next step',['Show me the result','Take it one step further','Something is wrong with it','Pause it']],
  could:['Can start now',['Start it now, next to the rest','Do the first part and show me','Give me options to pick from','Not now']],
  next:['Up next',['Do what you can already','Do this first when it can start','Explain in one line why it waits']],
  paused:['Paused',['Pick it up again','Show me where it stopped','Drop it']],
- done:['Just finished',['Show me the result','Take it one step further','Something is wrong with it']]};
+ done:['Finished',['Show me the result','Take it one step further','Something is wrong with it']]};
 // behind More; a line that ends in a colon waits for the owner's words
 const MORE=['I have a question:','Show me the newest picture or film','Split this in two:','Start something new next to it:','Stop it, and tell me what stays saved'];
 const cells=new Map();
@@ -361,24 +360,28 @@ const answerAt=s=>Math.max(0,...[...items,...qs].filter(x=>['sent','picked','don
 // live/<subject>: the last real sign of life, stamped by the site with the time and the AI that gave it: {state,at,who,on,until,doing}.
 // The page works out the rest from the clock, so an old sign turns into "quiet" by itself, also when nobody refreshes anything.
 const whoAnswered=s=>{const x=[...items,...qs].filter(x=>['sent','picked','done'].includes(x.state)&&!x.back&&subOf(x)===s.id).sort((a,b)=>Date.parse(b.sentAt)-Date.parse(a.sentAt))[0];return x?.decidedBy&&x.said?.length?x.said.at(-1).name+"'s":'Your'};
-const QUIET=40*6e4;let live={threads:{}};
+// "working" stays until its AI says something else, with the time of its last sign next to it: that costs no extra check. A sign is also whatever an AI wrote on this subject.
+// After half a day without any, nobody can say it still goes on, so it moves to quiet by itself.
+const signOf=s=>Math.max(0,...[live.threads[s.id],s,...[...items,...qs,...tds].filter(x=>subOf(x)===s.id)].map(x=>Date.parse(x?.at)||0));
+const QUIET=40*6e4,LONG=12*36e5;let live={threads:{}};
 const clock=t=>{const d=new Date(t);return (Date.now()-d>72e6||d.toDateString()!==new Date().toDateString()?d.toLocaleDateString(LANG,{weekday:'short'})+' ':'')+d.toLocaleTimeString(LANG,{hour:'2-digit',minute:'2-digit'})};
 function life(s){
- const l=live.threads[s.id],now=Date.now(),at=Date.parse(l?.at),mine=x=>subOf(x)===s.id&&x.state==='waiting'&&!x.parked,said=answerAt(s),who=aiName(l?.who),long=Date.parse(l?.until)>now&&['working','waiting'].includes(l.state),works=!!l&&(long||l.state==='working'&&now-at<QUIET);
+ const l=live.threads[s.id],now=Date.now(),at=Date.parse(l?.at),mine=x=>subOf(x)===s.id&&x.state==='waiting'&&!x.parked,said=answerAt(s),who=aiName(l?.who),last=signOf(s),long=Date.parse(l?.until)>now&&['working','waiting'].includes(l.state),works=!!l&&(long||l.state==='working'&&now-last<QUIET);
  if(!works){if(qs.some(mine)||items.some(mine))return {k:'you',t:'Waits for you, on this page'};
   if([...qs,...items].some(x=>x.state==='ready'&&subOf(x)===s.id))return {k:'you',t:'Your answer is in the mailbox, not sent yet'};
   if([...qs,...items,...asks].some(x=>x.state==='check'&&subOf(x)===s.id))return {k:'you',t:'Waits for your quick check'};
   if(tds.some(mine))return {k:'you',t:'Waits for you, see For you to do'};
+  if(l?.state==='working'&&now-last<LONG)return {k:'work',t:'Being worked on, last sign '+ago(new Date(last))};
   if(said>(at||Date.parse(s.updated)||0))return {k:'got',t:whoAnswered(s)+' answer is in since '+clock(said)}}
  if(!l||isNaN(at))return {k:'quiet',t:'No sign of work yet'};
  if(long)return {k:'work',t:`${who?who+' is working':'Working'} until about ${clock(l.until)}${l.doing?': '+l.doing:''}`};
- if(works)return {k:'work',t:(who?who+' is working':'Working')+', seen '+ago(l.at)};
+ if(works)return {k:'work',t:(who?who+' is working':'Working')+', seen '+ago(new Date(last))};
  if(l.state==='stopped')return {k:'bad',t:'Stopped '+clock(at)+(l.on?': '+l.on:'')};
  if(l.state==='done')return {k:'built',t:'Finished'+(l.on?', waits for '+l.on:' at '+clock(at))};
  if(l.on)return {k:'wait',t:'Waits for '+l.on};
- return {k:'quiet',t:(l.state==='working'?'Was working at ':'Quiet since ')+clock(at)}}
+ return {k:'quiet',t:(l.state==='working'?'Was working, no sign since ':'Quiet since ')+clock(l.state==='working'?last:at)}}
 // where a subject stands on the page; it stays put while the owner has its menu open or types in it
-function place(s){if(s.group!=='now')return s.group;const c=cells.get(s.id),l=life(s).k,to=l==='work'?'now':l==='you'?'you':l==='built'?'built':'quiet';return c?.at&&(!c.say.hidden||c.el.contains(document.activeElement))?c.at:to}
+function place(s){if(s.group!=='now')return s.group;const c=cells.get(s.id),l=life(s).k,to=l==='work'?'now':l==='you'?'you':l==='built'?'done':'quiet';return c?.at&&(!c.say.hidden||c.el.contains(document.activeElement))?c.at:to}
 async function ask(action,sub,note,more={}){
  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),name=sub?.title||'';
  await db.doc('asks/'+id).set({...more,action,subject:sub?.id||'',title:name,note,readyAt:new Date().toISOString(),state:'ready'})}
@@ -396,6 +399,8 @@ function squares(n){const z=mk('span','size');z.setAttribute('aria-hidden','true
 function kind(el,s){const t=KINDS[s.type]?s.type:'',n=SIZES[s.size]||0,k=t+n;el.hidden=!t&&!n;if(el.dataset.k===k)return;el.dataset.k=k;
  el.replaceChildren(...(n?[squares(n)]:[]),[KINDS[t],n&&s.size].filter(Boolean).join(', '))}
 let menu=null;
+// what nobody works on and what doesn't wait for the owner is one closed line with a number
+const SHUT=['quiet','could','next','paused','done'],unshut=new Set();
 function toggleMenu(c,on){if(on&&menu&&menu!==c)toggleMenu(menu,false);menu=on?c:menu===c?null:menu;c.say.hidden=!on;c.b.setAttribute('aria-expanded',on)}
 // the button, its list and the text field; the same for a subject and for a pair
 function addMenu(c,key,name,send){
@@ -502,11 +507,12 @@ function plan(){
  for(const [id,c] of cells)if(!ok.some(s=>s.id===id&&seen(s))){c.el.remove();cells.delete(id)}
  for(const g in GROUPS){const mine=ok.filter(s=>s.at===g&&seen(s)).sort((a,b)=>(a.order??99)-(b.order??99)||String(a.title).localeCompare(b.title));
   let col=document.getElementById('g-'+g);if(!mine.length){col?.remove();continue}
-  if(!col){col=mk('section','col');col.id='g-'+g;col.append(mk('h3','',GROUPS[g][0]));const after=Object.keys(GROUPS).slice(Object.keys(GROUPS).indexOf(g)+1).map(x=>document.getElementById('g-'+x)).find(Boolean);$('#cols').insertBefore(col,after||null)}
+  if(!col){col=mk('section','col');col.id='g-'+g;const h=mk('h3');if(SHUT.includes(g)){const b=mk('button','act');b.onclick=()=>{unshut.has(g)?unshut.delete(g):unshut.add(g);draw()};h.append(b);col.classList.add('fo')}else text(h,GROUPS[g][0]);col.append(h);const after=Object.keys(GROUPS).slice(Object.keys(GROUPS).indexOf(g)+1).map(x=>document.getElementById('g-'+x)).find(Boolean);$('#cols').insertBefore(col,after||null)}
+  if(SHUT.includes(g)){const on=unshut.has(g)||mine.some(s=>{const c=cells.get(s.id);return c&&col.contains(c.el)&&(!c.say.hidden||c.el.contains(document.activeElement))}),b=col.querySelector('h3>button');col.classList.toggle('shut',!on);b.setAttribute('aria-expanded',on);text(b,GROUPS[g][0]+', '+mine.length)}
   mine.forEach((s,n)=>{let c=cells.get(s.id);if(!c){c=cell(s.id);cells.set(s.id,c)}c.at=g;fillCell(c,s);const at=col.children[n+1];
    if(at!==c.el){const f=document.activeElement===c.t;col.insertBefore(c.el,at||null);if(f)c.t.focus()}})}
  text($('#fresh'),ais.map(a=>a.seen?`${a.name} was here ${ago(a.seen)}`:`${a.name} is connected, not used yet`).join(', '));
- const wait=items.filter(up).length,j=[['chk',checks().length,'to check'],['ask',nq,nq===1?'needs your answer':'need your answer'],['todo',nt,'for you to do'],['wait',wait,'to review'],...['now','quiet','built','could','next'].map((g,n)=>['g-'+g,ok.filter(s=>s.at===g&&seen(s)).length,['being worked on','quiet or waiting','finished, waiting for a next step','can start now','up next'][n]]),['close',no,'too close together']].filter(x=>x[1]);
+ const wait=items.filter(up).length,j=[['chk',checks().length,'to check'],['ask',nq,nq===1?'needs your answer':'need your answer'],['todo',nt,'for you to do'],['wait',wait,'to review'],['g-now',ok.filter(s=>s.at==='now'&&seen(s)).length,'being worked on'],['close',no,'too close together']].filter(x=>x[1]);
  const k=JSON.stringify(j),J=$('#jump');if(J.dataset.k!==k){J.dataset.k=k;J.hidden=!j.length;J.replaceChildren(...j.map(([id,n,w])=>{const a=mk('a');a.href='#'+id;a.append(mk('b','',n),w);if(id.startsWith('g-'))a.className='work';return a}))}}
 // somebody else's words can be answered: the field for ideas then knows what it is about
 let ideaOn=null;const ideaAbout=x=>{ideaOn=x?.subject?{id:x.subject}:null;if(!x)return;const t=$('#idea-t'),a=`About "${titled(x)}": `;if(!t.value.includes(a))t.value=a+t.value;keep('idea',t.value);t.scrollIntoView({block:'center'});t.focus({preventScroll:true})};
@@ -539,7 +545,7 @@ async function takeOut(x,b,change){if(!db||sending||b.disabled)return;b.disabled
   else{const key={questions:'q-'+id,todos:'d-'+id,pairs:'w-o-'+id}[x.col]||id;if(x.a)back(key,pairs.get(id)?.own.t);else back(key);await db.doc(path(x)).update({state:'waiting',note:x.was?.note||'',...(x.a?{choice:''}:x.answer?{answer:x.was?.answer||''}:{})})}
   if(change){showBox(false);setTimeout(()=>goTo(x),150)}}
  catch{text($('#bar-e'),'That did not work. Try again.')}b.disabled=false}
-function goTo(x){let t;if(x.action==='say'){const c=cells.get(x.subject);if(!c){only=big='';draw()}const d=cells.get(x.subject);if(d){if(d.body.hidden)d.f.click();toggleMenu(d,true);t=d.t}}
+function goTo(x){let t;if(x.action==='say'){const c=cells.get(x.subject);if(!c){only=big='';draw()}const d=cells.get(x.subject);if(d){if(SHUT.includes(d.at)){unshut.add(d.at);draw()}if(d.body.hidden)d.f.click();toggleMenu(d,true);t=d.t}}
  else if(x.action==='missing'){if($('#miss').hidden)$('#miss-b').click();t=$('#miss-t')}else if(x.action==='idea')t=$('#idea-t');
  else if(x.a){const c=pairs.get(x.id);if(c){toggleMenu(c,true);t=c.own.t}}else if(x.col==='todos'){const c=tcells.get(x.id);if(c){if(c.body.hidden)c.f.click();t=c.t}}
  else if(x.col==='questions')t=qcells.get(x.id)?.t;else{const c=cards.get(x.id);if(c){c.keep=true;c.el.hidden=false}t=c?.b}

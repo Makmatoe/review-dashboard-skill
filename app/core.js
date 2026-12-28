@@ -11,7 +11,7 @@ const USERS = ['answer', 'note', 'choice', 'picks', 'sentAt', 'readyAt', 'sentWi
 const GROUPS = ['now', 'could', 'next', 'paused', 'done'], WORK = ['working', 'waiting', 'stopped', 'done'];
 const CHECK = ['decidedBy', 'agreed', 'checkAt', 'checkNote', 'look']; // what belongs to a check by the user of somebody else's words
 const MAX_FILE = 10e6, FILM = 'ffmpeg -i in.mp4 -vf "scale=min(1280\\,iw):-2" -c:v libx264 -crf 27 -c:a aac -b:a 96k -movflags +faststart out.mp4';
-const FRESH = 30 * 6e4, DAY = 864e5, VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'], EXT = 'io.modelcontextprotocol/events';
+const RING_MAX = 15 * 6e4, RING_GAP = 125e3, FRESH = 30 * 6e4, DAY = 864e5, VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'], EXT = 'io.modelcontextprotocol/events';
 const enc = new TextEncoder(), iso = (t = Date.now()) => new Date(t).toISOString();
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), b64u = b => b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), rand = (n = 32) => b64u(crypto.getRandomValues(new Uint8Array(n)));
@@ -27,6 +27,7 @@ export function createApp(host) {
   sql('CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)');
   sql('CREATE TABLE IF NOT EXISTS keys(hash TEXT PRIMARY KEY, kind TEXT, data TEXT, exp INTEGER)');
   sql('CREATE TABLE IF NOT EXISTS log(seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, who TEXT, what TEXT, path TEXT, ai TEXT)');
+  sql('CREATE TABLE IF NOT EXISTS deeds(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, person TEXT, text TEXT)');
   sql('CREATE TABLE IF NOT EXISTS views(path TEXT, person TEXT, data TEXT, PRIMARY KEY(path, person))');
   sql('CREATE TABLE IF NOT EXISTS files(name TEXT, part INTEGER, type TEXT, bytes BLOB, PRIMARY KEY(name, part))');
 
@@ -37,6 +38,13 @@ export function createApp(host) {
   const list = col => sql('SELECT id,v,data FROM docs WHERE col=? ORDER BY id', col).map(r => ({ path: col + '/' + r.id, version: r.v, ...JSON.parse(r.data) }));
   const bare = ({ path, version, ...d }) => d;
   const log = (who, what, path = '', ai = '') => { sql('INSERT INTO log(at,who,what,path,ai) VALUES(?,?,?,?,?)', iso(), who, what, path, ai); };
+  // what the people the user let in did here, in words, for the user alone. Kept a year. Only what they sent: what is still in their mailbox is theirs
+  const cut = (t, n) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+  const did = (g, text) => { sql('INSERT INTO deeds(at,person,text) VALUES(?,?,?)', Date.now(), g.id, cut(text, 700)); };
+  const called = d => `"${cut(d.title || d.question || d.path, 90)}"`;
+  const inWords = (d, v) => [v.answer !== 'Your words' && v.answer, ...Object.entries(v.picks || {}).filter(([, p]) => p?.pick || p?.note).map(([k, p]) => `${cut((Array.isArray(d.parts) && d.parts.find(x => x?.id === k)?.title) || p.title || k, 60)}: ${[cut(p.pick, 80), cut(p.note, 160)].filter(Boolean).join(', ')}`), v.note && cut(v.note, 300)].filter(Boolean).join('; ') || 'no words';
+  // opened: once in half an hour, not at every load
+  const came = g => { const last = sql("SELECT at FROM deeds WHERE person=? AND text='Opened the reviews' ORDER BY id DESC LIMIT 1", g.id)[0]; if (!last || Date.now() - last.at > 18e5) { did(g, 'Opened the reviews'); sql('DELETE FROM deeds WHERE at<?', Date.now() - 365 * DAY); } };
   const seq = () => sql('SELECT MAX(seq) AS n FROM log')[0]?.n || 0;
   const save = (path, d, who) => {
     const [col, id] = path.split('/'), v = (doc(path)?.version || 0) + 1, s = JSON.stringify(bare(d));
@@ -103,6 +111,7 @@ export function createApp(host) {
       if (!cur && op.ifVersion) clash('it does not exist.');
       if (!cur && (col === 'asks' || col === 'setup' && op.path !== 'setup/page')) no(403, `${op.path}: only the user makes these.`);
       if (data.creative && !['items', 'questions'].includes(col)) no(400, `${op.path}: only items and questions can be creative.`);
+      if (data.ring != null) { const t = Date.parse(data.ring), u = data.url ?? cur?.url; if (col !== 'todos' || isNaN(t) || t <= Date.now() || t > Date.now() + RING_MAX) no(400, `${op.path}: ring is a time at most 15 minutes from now, on a todo.`); if (!/^https:\/\//.test(u || '')) no(400, `${op.path}: ring needs url, the https page where the user can do it.`); if (!host.ringing) no(400, `${op.path}: this page can't ring the user.`); }
       if (data.forAsk && !(col === 'questions' && doc(/^asks\/[a-z0-9-]+$/.test(data.forAsk) ? data.forAsk : 'asks/-')?.person)) no(400, `${op.path}: forAsk is asks/<id> of something a second person asked for, on a question.`);
       if ('clears' in data) { const o = 'options' in data ? data.options : cur?.options; if (col !== 'questions' || cur || !Array.isArray(data.clears) || !data.clears.length || data.clears.length > 1000 || data.clears.some(n => typeof n !== 'string') || !Array.isArray(o) || o.length < 2) no(400, `${op.path}: clears is a list of 1 to 1000 file names on a new question with at least two options of its own. The first option means: remove them for good.`); }
       else if (cur?.clears && ['question', 'detail', 'options'].some(k => k in data)) no(400, `${op.path}: the user decides about removing files on these words. Make a new question instead.`);
@@ -133,6 +142,7 @@ export function createApp(host) {
       if (!cur) next.madeBy = ai; next.at = iso(); next.edited = ai;
       return { path: op.path, version: save(op.path, next, ai) };
     }));
+    if (done.some(w => w.path.startsWith('todos/'))) ringing();
     // not wrong, but the page can't say who waits for whom without it
     for (const w of done) { const [col, id] = w.path.split('/'), d = !w.deleted && doc(w.path); if (!d || d.archived) continue;
       if (['items', 'questions', 'todos'].includes(col) && d.state === 'waiting' && !doc('subjects/' + (d.subject || '-'))) w.warning = d.subject ? `there is no subjects/${d.subject}` : 'it has no subject, so the overview can\'t show what waits for this';
@@ -141,6 +151,23 @@ export function createApp(host) {
         if (out.length) w.warning = `the second person does not get ${out[0]}: only files on this site are shared`; else if (odd) w.warning = `creative means the second person reads all of this, and it says "${odd[0]}". Take creative off when it is not only about taste`; }
       if (col === 'subjects' && d.group === 'now' && !doc('live/' + id)) w.warning = `write live/${id} too, or this reads as "no sign of work yet"`; }
     return done;
+  }
+  // --- ringing the user: a todo with ring (a time) that still waits is told outside the page, again every two minutes until it is answered, done or too late.
+  // The host does the calling: ringing() makes it call app.ring(tell) now, and that gives the ms until the next time, or 0 when nothing rings any more
+  const ringing = () => { if (host.ringing && (kv('rings') || list('todos').some(d => d.ring && d.state === 'waiting'))) host.ringing(); };
+  async function ringUser(tell) {
+    const was = kv('rings') || {}, next = {}, open = new Map(list('todos').filter(d => d.ring && d.state === 'waiting' && !d.archived).map(d => [d.path, d])); let soon = 0;
+    for (const id of new Set([...Object.keys(was), ...open.keys()])) {
+      const d = open.get(id), w = was[id], left = d ? Date.parse(d.ring) - Date.now() : 0, same = w?.ring === d?.ring;
+      if (d && (same && w.closed || !w && left < -RING_MAX)) { if (w) next[id] = w; continue; }
+      const say = d ? { id, title: d.title, why: d.why || '', url: d.url, minutes: Math.max(0, Math.ceil(left / 6e4)), closed: left <= 0 } : { id, over: true };
+      let ok = false; try { ok = await tell(say) !== false; } catch (e) { console.error(e?.stack || e); }
+      const late = (w?.tries || 0) >= 5; // nobody can be reached: stop trying
+      if (!d) { if (!ok && !late) { next[id] = { ...w, ring: '', tries: (w?.tries || 0) + 1 }; soon = 6e4; } continue; }
+      const closed = left <= 0 && (ok || late); next[id] = { ring: d.ring, closed, tries: ok || !same ? 0 : (w.tries || 0) + 1 };
+      if (!closed) { const wait = ok ? RING_GAP : 6e4; soon = Math.min(soon || wait, left > 0 ? Math.max(Math.min(left, wait), 1000) : 6e4); }
+    }
+    put('rings', Object.keys(next).length ? next : null); return soon;
   }
   const inbox = ai => [...ANSWERED, 'asks', 'setup'].flatMap(list).filter(d => d.state === 'sent' && mine(d, ai));
   // whose words these are goes along with every answer: a person gives an opinion about taste, only the user can allow something
@@ -229,11 +256,11 @@ export function createApp(host) {
   // their Send. A review the user began or keeps for themselves goes on waiting for the user, with these words next to it
   const askFor = d => { const w = doc('live/' + (d.subject || '-'))?.who || doc('setup/page')?.lead; return w && ais()[w] ? { for: w } : {}; };
   async function guestSend(paths, back, g) { let apart = 0; const time = iso(), out = tx(() => { const got = [], drafts = guestAsks(g), all = ['items', 'questions'].flatMap(list).filter(d => shown(d) && (!paths || paths.includes(d.path)));
-      if (back) { for (const a of drafts) { const path = 'asks/' + a.id, d = paths?.includes(path) && doc(path); if (!d || !a.data.canBack) continue; if (['check', 'sent'].includes(d.state)) { sql("DELETE FROM docs WHERE col='asks' AND id=?", a.id); log('person', 'delete', path); setView(path, g.id, { ...some(d, ['action', 'title', 'note', 'subject']), state: 'ready', readyAt: time }); } else { const n = { ...d, state: 'sent', back: true, for: d.takenBy }; save(path, n, 'person'); got.push(n); } }
-        for (const d of all) if (paths && !wanted(d) && ['check', 'sent'].includes(d.state) && d.decidedBy === g.id) { const n = { ...d, state: 'waiting', said: d.said.filter(x => x.id !== g.id) }; for (const k of [...CHECK, 'sentAt', 'sentWith']) delete n[k]; if (!n.said.length) delete n.said; save(d.path, n, 'person'); setView(d.path, g.id, { ...view(d.path, g.id), state: 'waiting' }); } return got; }
+      if (back) { for (const a of drafts) { const path = 'asks/' + a.id, d = paths?.includes(path) && doc(path); if (!d || !a.data.canBack) continue; if (['check', 'sent'].includes(d.state)) { sql("DELETE FROM docs WHERE col='asks' AND id=?", a.id); log('person', 'delete', path); did(g, `Took back their idea: ${cut(d.note, 200)}`); setView(path, g.id, { ...some(d, ['action', 'title', 'note', 'subject']), state: 'ready', readyAt: time }); } else { did(g, `Took back their idea: ${cut(d.note, 200)}`); const n = { ...d, state: 'sent', back: true, for: d.takenBy }; save(path, n, 'person'); got.push(n); } }
+        for (const d of all) if (paths && !wanted(d) && ['check', 'sent'].includes(d.state) && d.decidedBy === g.id) { const n = { ...d, state: 'waiting', said: d.said.filter(x => x.id !== g.id) }; for (const k of [...CHECK, 'sentAt', 'sentWith']) delete n[k]; if (!n.said.length) delete n.said; did(g, `Took back their answer about ${called(d)}`); save(d.path, n, 'person'); setView(d.path, g.id, { ...view(d.path, g.id), state: 'waiting' }); } return got; }
       const mine = all.map(d => [d, view(d.path, g.id)]).filter(([, v]) => v?.state === 'ready'), asked = drafts.filter(a => a.data.state === 'ready' && (!paths || paths.includes('asks/' + a.id))), sentWith = mine.length + asked.length, stop = checking();
-      for (const a of asked) { const path = 'asks/' + a.id, n = { ...a.data, path, person: { id: g.id, name: g.name }, state: stop ? 'check' : 'sent', ...(stop ? { checkAt: time } : {}), sentAt: time, sentWith, ...askFor(a.data) }; save(path, n, 'person'); setView(path, g.id, null); got.push(n); }
-      for (const [d, v] of mine) { if (wanted(d)) { save(d.path, { ...d, opinions: [...(d.opinions || []).filter(x => x.id !== g.id), { id: g.id, name: g.name, ...some(v, WORDS), at: time }] }, 'person'); setView(d.path, g.id, { ...v, state: 'sent', sentAt: time, sentWith }); apart++; continue; }
+      for (const a of asked) { const path = 'asks/' + a.id, n = { ...a.data, path, person: { id: g.id, name: g.name }, state: stop ? 'check' : 'sent', ...(stop ? { checkAt: time } : {}), sentAt: time, sentWith, ...askFor(a.data) }; save(path, n, 'person'); setView(path, g.id, null); did(g, `Sent an idea: ${cut(a.data.note, 500)}`); got.push(n); }
+      for (const [d, v] of mine) { did(g, `${d.path.startsWith('questions/') ? 'Answered' : 'Reviewed'} ${called(d)}: ${inWords(d, v)}`); if (wanted(d)) { save(d.path, { ...d, opinions: [...(d.opinions || []).filter(x => x.id !== g.id), { id: g.id, name: g.name, ...some(v, WORDS), at: time }] }, 'person'); setView(d.path, g.id, { ...v, state: 'sent', sentAt: time, sentWith }); apart++; continue; }
         const n = { ...d, said: [...(d.said || []).filter(x => x.id !== g.id), { id: g.id, name: g.name, ...some(v, WORDS), at: time }] };
         if (d.state === 'waiting' && !d.decides && !spoke(d) && !d.said?.length) { Object.assign(n, stop ? { state: 'check', decidedBy: g.id, checkAt: time } : { state: 'sent', decidedBy: g.id, sentAt: time, sentWith }); got.push(n); }
         else if (d.state === 'check') { n.checkAt = time; delete n.checkNote; delete n.look; got.push(n); } // one more voice: what the user saw is no longer all of it
@@ -465,7 +492,7 @@ export function createApp(host) {
     // the second person: only these addresses exist for them
     if (g) { if (Date.now() - (Date.parse(g.seen) || 0) > 6e4) { const { id, ...p } = g; setPerson(id, { ...p, seen: iso() }); }
       if (path.startsWith('/file/')) { const name = decodeURIComponent(path.slice(6)); if (!shared().open.has(name)) no(404, 'No such file.'); return name.endsWith('.html') || via && !SHOWN.test(path) ? go(`${via ? home : ''}/peek/${await mint('peek', { person: g.id, e: g.e, page: name }, 12 * 36e5)}/${path.slice(6)}`) : file(name, req); }
-      if (path === '/') return main(g.id, via, pass?.parts);
+      if (path === '/') { came(g); return main(g.id, via, pass?.parts); }
       if (path === '/logout' && method === 'POST') { drop((await look('guest', cookie(req)))?.hash || ''); return go('/', { 'set-cookie': 'rv=; Path=/; Max-Age=0' }); }
       if (path === '/api/state') return json(guestState(+url.searchParams.get('since'), g));
       if (path === '/api/write' && method === 'POST') return json({ versions: guestWrite((await req.json().catch(() => ({}))).ops, g) });
@@ -513,7 +540,12 @@ export function createApp(host) {
     no(404, 'Not found');
   }
   let n = 0;
-  return async (req, pass) => { if (++n % 200 === 1) { sql('DELETE FROM keys WHERE exp>0 AND exp<?', Date.now()); sql('DELETE FROM log WHERE seq<?', seq() - 5000); }
+  const app = async (req, pass) => { if (++n % 200 === 1) { sql('DELETE FROM keys WHERE exp>0 AND exp<?', Date.now()); sql('DELETE FROM log WHERE seq<?', seq() - 5000); }
     try { return await handle(req, pass); } catch (e) { if (e instanceof Refused) return json({ error: e.message, ...e.more }, e.status); console.error(e?.stack || e); return json({ error: 'Something went wrong here. Try again.' }, 500); } };
+  app.ring = ringUser;
+  // for the user's other site (DOOR_PEOPLE), which knows them without the s in front: newest first, before = the id of the last line of the page before
+  app.did = ({ people = [], before, limit } = {}) => { const ids = people.filter(p => /^[A-Za-z0-9]{16}$/.test(p)).slice(0, 80).map(p => 's' + p); return !ids.length ? [] : sql(`SELECT id,at,person,text FROM deeds WHERE person IN (${ids.map(() => '?').join()}) AND id<? ORDER BY id DESC LIMIT ?`, ...ids, +before || Number.MAX_SAFE_INTEGER, Math.min(+limit || 40, 100)).map(r => ({ ...r, person: r.person.slice(1) })); };
+  app.forget = person => { sql('DELETE FROM deeds WHERE person=?', 's' + person); };
+  return app;
 }
 const ICON = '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';
